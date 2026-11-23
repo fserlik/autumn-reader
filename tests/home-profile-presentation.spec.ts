@@ -8,6 +8,9 @@ test("Home keeps the real reading hero and gallery without import or favorites",
   await page.addInitScript(() => { localStorage.setItem("autumn-language", "es"); localStorage.setItem("autumn-theme", "light"); });
   await page.goto("/"); await login(page);
   await page.locator('.nav-button[data-view="home"]').click();
+  // Let cloud-file hydration finish before measuring the cover: hydration can
+  // replace the placeholder artwork with the embedded cover asynchronously.
+  await expect.poll(() => cloud.downloads).toBe(1);
   await expect(page.locator("#import-button")).toBeHidden();
   await expect(page.locator("#hero-title")).toHaveText(/Cloud EPUB|La hipótesis del amor/);
   await expect(page.locator("#hero-author")).toHaveText(/Author|Ali Hazelwood/);
@@ -35,7 +38,6 @@ test("Home keeps the real reading hero and gallery without import or favorites",
   }
   await expect(page.locator("#view-home .favorite-grid, #view-home #favorite-list, #view-home .favorites-heading")).toHaveCount(0);
   await expect(page.locator("#view-home .book-status, #view-home .book-cloud-button, #view-home .book-menu, #view-home .favorite-button")).toHaveCount(0);
-  await expect.poll(() => cloud.downloads).toBe(1);
   await page.screenshot({ path: testInfo.outputPath("home-light.png"), fullPage: true });
   await page.setViewportSize({ width: 820, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

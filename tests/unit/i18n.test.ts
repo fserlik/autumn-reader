@@ -1,6 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { extraTranslations } from "../../src/i18n-extra";
 import { bookColors, colorName } from "../../src/book-colors";
+import { readerTranslations } from "../../src/i18n-reader";
+import { localTtsTranslations } from "../../src/i18n-local-tts";
 
 test("every recently added interface key exists with matching placeholders in all supported languages", () => {
   const english = extraTranslations.en;
@@ -59,7 +61,10 @@ test("plans and device management have all labels in every supported language", 
   for (const locale of ["en", "es", "it", "fr"] as const)
     for (const key of ["planSection", "planStorageUsage", "planOverQuota", "viewPlans", "managePlan",
       "plansTitle", "planPerMonth", "planLifetimePrice", "planFreeTagline", "planPremiumTagline", "planTranslationQuota",
-      "planTtsQuota", "planTtsLocal", "deviceLimitReached", "manageDevices", "deviceRemoveConfirm"] as const)
+      "translationQuotaMonthly", "translationUsed", "translationRemaining", "translationReset",
+      "ttsActive", "ttsSelectEngine", "ttsInstall", "ttsUninstall", "ttsNotInstalled",
+      "ttsDownloadSize", "ttsDownloading", "ttsInstalling", "ttsInstallComplete", "ttsInstallFailed", "ttsCancelDownload",
+      "deviceLimitReached", "manageDevices", "deviceRemoveConfirm"] as const)
       expect(extraTranslations[locale][key]?.trim(), `${locale}:${key}`).toBeTruthy();
 });
 
@@ -67,4 +72,23 @@ test("sidebar collapse state is translated in every supported language", () => {
   for (const locale of ["en", "es", "it", "fr"] as const)
     for (const key of ["sidebarCollapse", "sidebarExpand"] as const)
       expect(extraTranslations[locale][key]?.trim(), `${locale}:${key}`).toBeTruthy();
+});
+
+test("reader pagination fallback is translated in every supported language", () => {
+  for (const locale of ["en", "es", "it", "fr"] as const)
+    expect(readerTranslations[locale].readingPageOf?.trim(), `${locale}:readingPageOf`).toBeTruthy();
+});
+
+test("local TTS settings labels exist with matching placeholders in every supported language", () => {
+  const english = localTtsTranslations.en;
+  const keys = Object.keys(english).sort();
+  const placeholders = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+  for (const locale of ["es", "it", "fr"] as const) {
+    const dictionary = localTtsTranslations[locale];
+    expect(Object.keys(dictionary).sort()).toEqual(keys);
+    for (const key of keys) {
+      expect(dictionary[key as keyof typeof dictionary]?.trim(), `${locale}:${key}`).toBeTruthy();
+      expect(placeholders(dictionary[key as keyof typeof dictionary]), `${locale}:${key}`).toEqual(placeholders(english[key as keyof typeof english]));
+    }
+  }
 });

@@ -127,13 +127,20 @@ test("mobile note tabs stay outside the reading page while preserving their touc
     return { width: markerRect.width, height: markerRect.height, rightGap: innerWidth - markerRect.right,
       paperOverlap: paperRect.right - (markerRect.right - visibleWidth) };
   });
+  const marker = page.locator(".note-marker");
   for (const [width, height] of [[375, 812], [844, 390]] as const) {
     await page.setViewportSize({ width, height });
-    await expect.poll(async () => (await markerGeometry()).rightGap).toBeLessThanOrEqual(3);
-    const geometry = await markerGeometry();
-    expect(geometry.width).toBeGreaterThanOrEqual(24);
-    expect(geometry.height).toBeGreaterThanOrEqual(44);
-    expect(geometry.paperOverlap).toBeLessThanOrEqual(0);
+    await expect(marker).toBeVisible();
+    let geometry: Awaited<ReturnType<typeof markerGeometry>> | undefined;
+    await expect.poll(async () => {
+      geometry = await markerGeometry();
+      return geometry.width >= 24 && geometry.height >= 44 && geometry.rightGap >= 0 && geometry.rightGap <= 3 && geometry.paperOverlap <= 0;
+    }).toBe(true);
+    expect(geometry!.width).toBeGreaterThanOrEqual(24);
+    expect(geometry!.height).toBeGreaterThanOrEqual(44);
+    expect(geometry!.rightGap).toBeGreaterThanOrEqual(0);
+    expect(geometry!.rightGap).toBeLessThanOrEqual(3);
+    expect(geometry!.paperOverlap).toBeLessThanOrEqual(0);
     await page.screenshot({ path: info.outputPath(`reader-note-tab-${width}x${height}.png`) });
   }
   await page.locator(".note-marker").click();

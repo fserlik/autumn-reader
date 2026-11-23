@@ -20,6 +20,17 @@ export interface CatalogPackage {
   engine: Exclude<TtsEngineId, "system">;
   size: number;
   sha256: string;
+  downloadUrl: string;
+}
+
+export interface TtsRuntimePackage {
+  version: string;
+  platform: "windows";
+  architecture: "x86_64";
+  size: number;
+  sha256: string;
+  downloadUrl: string;
+  files: string[];
 }
 
 export interface CatalogVoice {
@@ -74,12 +85,24 @@ export interface TtsRuntimeStatus {
   architecture: string;
   supportsPiper: boolean;
   supportsKokoro: boolean;
+  runtimeInstalled: boolean;
+  runtimeBytes: number;
+  runtimeDownloadBytes: number;
   memoryMb?: number;
+}
+
+export interface TtsDownloadProgress {
+  packageId: string;
+  receivedBytes: number;
+  totalBytes: number;
+  stage: "downloading" | "installing" | "installed";
 }
 
 export interface TtsGlobalPreferences {
   engine: TtsEngineId;
   voices: Record<TtsEngineId, string>;
+  rate: number;
+  volume: number;
 }
 
 export interface BookTtsPreferences {
@@ -94,6 +117,7 @@ export interface TtsSpeakRequest {
   language: string;
   rate: number;
   pitch?: number;
+  volume?: number;
 }
 
 export interface SynthesizedAudio {

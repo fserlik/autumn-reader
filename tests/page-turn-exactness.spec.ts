@@ -11,6 +11,9 @@ test("a one-page EPUB cannot turn past either book boundary",async({page},info)=
   await mockCloud(page,true);await page.goto("/");await login(page);
   await page.locator("#file-input").setInputFiles({name:"Single.epub",mimeType:"application/epub+zip",buffer:await zip.generateAsync({type:"nodebuffer"})});
   await expect(page.locator("#reader-content iframe")).toBeVisible();
+  // Let the one-page EPUB's calculated pagination settle before checking its
+  // boundary. The label can transition from its loading fallback to 1/1.
+  await expect(page.locator("#position-label")).toHaveText("1/1");
   const initial=await page.locator("#position-label").innerText();
   const c=await page.context().newCDPSession(page),r=(await page.locator("#reading-surface").boundingBox())!,y=r.y+r.height*.5;
   for(const direction of [1,-1]){
@@ -51,7 +54,7 @@ for (const mode of ["text","original"] as const) test(`PDF ${mode}: one gesture 
   for(const position of positions.slice(0,-1).reverse()){await swipe(-1);await expect.poll(read).toBe(position);}
 });
 
-test("fresh cached EPUB pages have the same CFI sequence as the real reader", async ({ page, context }, info) => {
+test("Android EPUB automatic swipes match the real rendition CFI sequence under reflow", async ({ page, context }, info) => {
   test.skip(info.project.name !== "android");
   await context.addInitScript(()=>localStorage.setItem("autumn-page-spacing",JSON.stringify({margins:"wide",font:"georgia",lineHeight:2,paragraphSpacing:1.2})));
   const zip = await JSZip.loadAsync(await epubFixture("sequence","Sequence"));
@@ -78,29 +81,29 @@ test("fresh cached EPUB pages have the same CFI sequence as the real reader", as
   const c=await page.context().newCDPSession(page);
   const actual=[];
   for(let i=0;i<4;i++){
-    await expect(page.locator('.epub-adjacent-page[data-direction="1"][data-ready="true"]')).toHaveCount(1);
     const r=(await page.locator("#reading-surface").boundingBox())!,x=r.x+r.width*.75,y=r.y+r.height*.5;
     await c.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
     const before = await read(page);
-    for(const dx of [30,70,i===2?r.width*.65:140]) { await c.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x-dx,y}]}); if(i===0) await page.waitForTimeout(80); }
+    for(const dx of [30,70,i===2?r.width*.65:140]) await c.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x-dx,y}]});
     expect(await read(page)).toBe(before);
+    await expect(page.locator("#reading-surface")).not.toHaveClass(/page-turning/);
     await c.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-    await page.locator("#reading-surface").evaluate(el=>{el.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:1}));el.dispatchEvent(new TouchEvent("touchend",{bubbles:true}));el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));});
-    await expect(page.locator(".page-turn-preview")).toHaveCount(0);await page.waitForTimeout(650);actual.push(await read(page));
+    await expect.poll(()=>read(page)).toBe(expected[i]); actual.push(await read(page));
   }
   expect(actual).toEqual(expected);
   for(const destination of [...expected.slice(0,-1).reverse(),initial]){
-    await expect(page.locator('.epub-adjacent-page[data-direction="-1"][data-ready="true"]')).toHaveCount(1);
     const r=(await page.locator("#reading-surface").boundingBox())!,x=r.x+r.width*.25,y=r.y+r.height*.5;
     await c.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
     for(const dx of [30,70,140]) await c.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+dx,y}]});
+    expect(await read(page)).toBe(actual[actual.length-1]);
+    await expect(page.locator("#reading-surface")).not.toHaveClass(/page-turning/);
     await c.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-    await expect(page.locator(".page-turn-preview")).toHaveCount(0);
     await expect.poll(()=>read(page)).toBe(destination);
+    actual.pop();
   }
 });
 
-test("EPUB drag lands on the exact same page as a single button press", async ({ page }, info) => {
+test("EPUB swipe lands on the exact same page as a single button press", async ({ page }, info) => {
   test.skip(info.project.name !== "android");
   await page.setViewportSize({width:375,height:844});
   await mockCloud(page,true); await page.goto("/"); await login(page);
@@ -115,12 +118,12 @@ test("EPUB drag lands on the exact same page as a single button press", async ({
   await page.locator("#previous-button").click();
   await expect.poll(label).toBe(origin);
   await expect(page.locator(".page-turn-preview")).toHaveCount(0);
-  await expect(page.locator('.epub-adjacent-page[data-ready="true"]')).toHaveCount(2);
   const rect=(await page.locator("#reading-surface").boundingBox())!, x=rect.x+rect.width*.75,y=rect.y+rect.height*.5;
   const c=await page.context().newCDPSession(page);
   await c.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
   for(const dx of [30,70,140]) await c.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x-dx,y}]});
   expect(await label()).toBe(origin);
+  await expect(page.locator("#reading-surface")).not.toHaveClass(/page-turning/);
   await c.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
   await expect(page.locator(".page-turn-preview")).toHaveCount(0);
   await expect.poll(label).toBe(expected);

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { mockCloud, login } from "./helpers/cloud";
+import { mockCloud, login, setTestOffline } from "./helpers/cloud";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("autumn-language", "es"));
@@ -20,11 +20,11 @@ test("authenticated password change checks current password, confirmation, polic
   await expect(page.locator(".account-password-error")).toContainText("no coinciden");
   expect(cloud.passwordUpdates).toHaveLength(0);
   await dialog.locator('[name="confirm"]').fill("example-next-password");
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await expect(page.locator("#settings-account-sheet")).toBeHidden();
   await expect(page.locator("#settings-account-footer")).toBeVisible();
   expect(cloud.passwordUpdates).toHaveLength(0);
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await expect(page.locator("#settings-account-sheet")).toBeVisible();
   cloud.passwordFailure = "current";
   await dialog.locator('button[type="submit"]').click();
@@ -74,7 +74,7 @@ test("removing a downloaded book frees cloud quota while its offline file remain
   await page.locator(".cloud-storage-close").click();
   await page.locator('.nav-button[data-view="library"]').click();
   await expect(page.locator("#library-list .cloud-badge.state-local")).toHaveCount(1);
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.locator("#library-list .book-title").click();
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
 });
@@ -133,11 +133,11 @@ test("offline cloud removal does not mutate the server or local authorization", 
   await page.locator("#settings-account-tab").click();
   await page.locator(".cloud-storage-manage").click();
   await page.locator(".cloud-storage-remove").click();
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.locator(".cloud-remove-submit").click();
   await expect(page.locator(".cloud-remove-error")).toContainText("sin conexión");
   expect(cloud.removeRequests).toBe(0);
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await page.locator(".cloud-remove-cancel").click();
   await page.locator(".cloud-storage-close").click();
   await page.locator('.nav-button[data-view="library"]').click();

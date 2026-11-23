@@ -149,10 +149,23 @@ test("storage quota includes a valid reservation but excludes an expired one", a
   try {
     const first=await prepare(owner,950,Math.round(1.5*mb));
     await expect(prepare(owner,951,Math.round(.75*mb))).rejects.toThrow("storage_limit");
+    expect(await quota(owner)).toMatchObject({used_bytes:0,reserved_bytes:Math.round(1.5*mb),active_pending_uploads:1});
     await db.query("update private.upload_intents set expires_at=now()-interval '1 minute' where id=$1",[first.id]);
     await prepare(owner,951,Math.round(.75*mb));
     expect((await quota(owner)).reserved_bytes).toBe(Math.round(.75*mb));
   } finally { await db.exec(`update private.cloud_limits set max_bytes=1073741824`); }
+});
+test("distinct simultaneous byte reservations cannot exceed the decimal storage cap", async () => {
+  const owner=await account(); await db.exec("update private.cloud_limits set max_bytes=1000000");
+  try {
+    const outcomes=await Promise.allSettled([prepare(owner,970,750_000),prepare(owner,971,750_000)]);
+    expect(outcomes.filter(result=>result.status==="fulfilled")).toHaveLength(1);
+    expect(outcomes.filter(result=>result.status==="rejected")).toHaveLength(1);
+    const usage=await quota(owner);
+    expect(usage.active_pending_uploads).toBe(1);
+    expect(usage.reserved_bytes).toBe(750_000);
+    expect(usage.used_bytes+usage.reserved_bytes).toBeLessThanOrEqual(1_000_000);
+  } finally { await db.exec("update private.cloud_limits set max_bytes=1073741824"); }
 });
 test("three distinct active uploads return a pending-specific error", async () => {
   const owner=await account(); await oldIntents(owner,3,false);

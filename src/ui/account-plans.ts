@@ -13,9 +13,9 @@ import { translationService, type TranslationUsage } from "../services/translati
 import { connectivity } from "../services/connectivity";
 
 const size = (bytes: number): string => {
-  const unit = bytes >= 1073741824 ? 1073741824 : 1048576;
+  const unit = bytes >= 1_000_000_000 ? 1_000_000_000 : 1_000_000;
   const value = bytes / unit;
-  return `${new Intl.NumberFormat(language, { maximumFractionDigits: value < 10 ? 1 : 0 }).format(value)} ${unit === 1073741824 ? "GB" : "MB"}`;
+  return `${new Intl.NumberFormat(language, { maximumFractionDigits: value < 10 ? 1 : 0 }).format(value)} ${unit === 1_000_000_000 ? "GB" : "MB"}`;
 };
 const name = (code: PlanDefinition["code"]): string =>
   t(code === "free" ? "planFree" : "planPremium");
@@ -43,11 +43,11 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
   comparison.innerHTML = `<header><div><h2 id="plan-comparison-title">${t("plansTitle")}</h2><p class="plan-dialog-intro">${t("planCheckoutSecure")}</p></div><button class="note-close" type="button" aria-label="${t("plansClose")}">×</button></header>
     <div class="plan-dialog-management"></div><div class="plan-cards"></div><p class="plan-cloud-policy">${t("planCloudPolicy")}</p><p class="plan-message" role="status" aria-live="polite"></p>`;
   const translationUsage = document.createElement("section");
-  translationUsage.className = "plan-ai-speech-usage plan-translation-usage";
+  translationUsage.className = "plan-translation-usage";
   translationUsage.hidden = true;
   translationUsage.setAttribute("aria-labelledby", "plan-translation-heading");
   translationUsage.innerHTML = `<div class="plan-ai-heading"><h3 id="plan-translation-heading">${t("planTranslation")}</h3><p>${t("translationUsageHelp")}</p></div>
-    <dl><div><dt>${t("planSection")}</dt><dd class="plan-translation-plan"></dd></div><div><dt>${t("aiSpeechQuotaMonthly")}</dt><dd class="plan-translation-included"></dd></div><div><dt>${t("aiSpeechUsed")}</dt><dd class="plan-translation-used"></dd></div><div><dt>${t("aiSpeechRemaining")}</dt><dd class="plan-translation-remaining"></dd></div><div><dt>${t("aiSpeechReset",{date:""})}</dt><dd class="plan-translation-reset"></dd></div><div><dt>${t("planTranslation")}</dt><dd class="plan-translation-status"></dd></div></dl>`;
+    <dl><div><dt>${t("planSection")}</dt><dd class="plan-translation-plan"></dd></div><div><dt>${t("translationQuotaMonthly")}</dt><dd class="plan-translation-included"></dd></div><div><dt>${t("translationUsed")}</dt><dd class="plan-translation-used"></dd></div><div><dt>${t("translationRemaining")}</dt><dd class="plan-translation-remaining"></dd></div><div><dt>${t("translationReset",{date:""})}</dt><dd class="plan-translation-reset"></dd></div><div><dt>${t("planTranslation")}</dt><dd class="plan-translation-status"></dd></div></dl>`;
   const deviceDialog = document.createElement("dialog");
   deviceDialog.className = "account-dialog devices-dialog";
   deviceDialog.innerHTML = `<header><h2>${t("deviceListTitle")}</h2><button class="note-close" type="button" aria-label="${t("close")}">×</button></header>
@@ -181,8 +181,6 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
           feature(t("planAdvancedThemes"), t(plan.advanced_themes ? "planIncluded" : "planNotIncluded")),
           feature(t("planAdvancedStats"), t(plan.advanced_stats ? "planIncluded" : "planNotIncluded")),
           feature(t("planTranslation"), t("planTranslationQuota", { characters: characters(plan.translation_monthly_characters) })),
-          feature(t("planTts"), plan.cloud_tts_monthly_characters === 0 ? t("planNotIncluded") : t("planTtsQuota", { characters: characters(plan.cloud_tts_monthly_characters) })),
-          feature(t("planTtsLocal"), t("planIncluded")),
         );
         const actions = document.createElement("div"); actions.className = "plan-purchase-actions";
         const action = document.createElement("button"); action.type = "button";

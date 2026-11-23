@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { mockCloud, login, epubFixture } from "./helpers/cloud";
+import { mockCloud, login, epubFixture, setTestOffline } from "./helpers/cloud";
 
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem("autumn-language", "es")); });
 
@@ -17,7 +17,7 @@ test("Library card opens directly while its menu edits display metadata offline 
   await page.locator(".edit-book-title").fill("Canceled title");
   await page.locator(".edit-book-cancel").click();
   await expect(card.locator(".book-title")).toHaveText("Cloud EPUB");
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await card.locator(".book-menu summary").click();
   await card.locator(".book-menu-options").getByRole("button",{name:"Editar libro"}).click();
   await page.locator(".edit-book-title").fill("Mi edición personal");
@@ -31,7 +31,7 @@ test("Library card opens directly while its menu edits display metadata offline 
   expect(cloud.uploads).toBe(0);
   await page.reload(); await page.locator('.nav-button[data-view="library"]').click();
   await expect(page.locator(".library-book-card .book-title")).toHaveText("Mi edición personal");
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await expect.poll(() => cloud.bookMetadata.display_title).toBe("Mi edición personal");
   expect(cloud.uploads).toBe(0);
   await page.reload(); await page.locator('.nav-button[data-view="library"]').click();
@@ -53,13 +53,13 @@ test("custom cover previews, validates and syncs privately without changing book
   await file.setInputFiles("src/assets/autumn-leaf.png");
   await expect(page.locator(".edit-book-cover-preview img")).toBeVisible();
   await expect(page.locator(".edit-book-error")).toBeEmpty();
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.locator(".edit-book-save").click();
   await expect(page.locator(".edit-book-dialog")).toBeHidden();
   await expect(page.locator(".library-book-card .book-cover > img")).toBeVisible();
   expect(cloud.coverUploads).toHaveLength(0);
   expect(cloud.uploads).toBe(0);
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await expect.poll(() => cloud.coverUploads.length).toBe(1);
   expect(cloud.coverUploads[0].contentType).toContain("image/webp");
   expect(cloud.coverUploads[0].size).toBeLessThan(512*1024);

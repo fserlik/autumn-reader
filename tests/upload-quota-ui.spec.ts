@@ -5,14 +5,15 @@ test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.
 
 test("Settings distinguishes three pending states and retries failed local uploads without duplication", async ({page}) => {
   const cloud=await mockCloud(page,true);
-  cloud.setQuota({used_books:14,used_bytes:Math.round(19.3*1_048_576),max_bytes:1_073_741_824,active_pending_uploads:0,reserved_bytes:0});
+  // Cloud quota units are decimal MB (500 MB = 500,000,000 bytes).
+  cloud.setQuota({used_books:14,used_bytes:19_300_000,max_bytes:500_000_000,active_pending_uploads:0,reserved_bytes:0});
   await page.goto("/"); await login(page);
   await page.locator("#file-input").setInputFiles({name:"Libro local.epub",mimeType:"application/epub+zip",buffer:await epubFixture()});
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
   await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
-  await expect(page.locator("#settings-plan .plan-storage")).toContainText("19 MB de 1 GB");
+  await expect(page.locator("#settings-plan .plan-storage")).toContainText("19 MB de 500 MB");
   await expect(page.locator("#settings-plan .plan-storage")).not.toContainText("50 libros");
   await expect(page.locator("#server-pending")).toBeEmpty();
   await expect(page.locator("#migration-count")).toContainText("1 libros");

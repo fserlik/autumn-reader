@@ -1,4 +1,4 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { epubFixture, login, mockCloud } from "./helpers/cloud";
 import { samplePdf } from "./helpers/pdf";
 
@@ -7,6 +7,21 @@ test.beforeEach(async ({ page }) => {
 });
 
 const unavailable = (route: Route) => route.abort("internetdisconnected");
+
+async function savedEpubCfi(page: Page): Promise<string | null> {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("autumn-reader");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const transaction = db.transaction("books", "readonly");
+      const all = transaction.objectStore("books").getAll();
+      all.onsuccess = () => resolve(all.result.find((book: { format?: string }) => book.format === "epub")?.cfi ?? null);
+      all.onerror = () => reject(all.error);
+      transaction.oncomplete = () => db.close();
+    };
+  }));
+}
 
 test("cold start uses the last local identity and opens only readable device books", async ({ page }, testInfo) => {
   const cloud = await mockCloud(page, true);
@@ -34,8 +49,22 @@ test("cold start uses the last local identity and opens only readable device boo
 
   await page.locator("#library-list .book-title").click();
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
+  const initialCfi = await savedEpubCfi(page);
+  expect(initialCfi).toBeTruthy();
   await page.locator("#next-button").click();
+  await expect.poll(() => savedEpubCfi(page)).not.toBe(initialCfi);
+  const readingCfi = await savedEpubCfi(page);
+  const readingLabel = await page.locator("#position-label").textContent();
   await expect(page.locator("#view-reader")).toBeVisible();
+
+  await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
+  await page.reload();
+  await expect(page.locator("#view-library")).toBeVisible();
+  await expect(page.locator("#connection-status")).toContainText("Sin conexión");
+  await page.locator("#library-list .book-title").click();
+  await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
+  await expect.poll(() => savedEpubCfi(page)).toBe(readingCfi);
+  await expect(page.locator("#position-label")).toHaveText(readingLabel!);
 
   await page.unroute("https://autumn-test.supabase.co/**", unavailable);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -166,8 +195,12 @@ test("offline progress and notes survive a complete reload", async ({ page }) =>
   await page.locator("#note-text").fill("Esta nota se creó sin conexión");
   await page.locator("#note-save").click();
   await expect(page.locator("#notes-count")).toHaveText("1");
+  const pageBeforeBookmark = await page.locator("#position-label").textContent();
   await page.locator("#next-button").click();
-  await page.locator("#bookmark-button").click();
+  await expect.poll(() => page.locator("#position-label").textContent()).not.toBe(pageBeforeBookmark);
+  await expect(page.locator("#bookmark-button")).toBeEnabled();
+  await expect(page.locator("#bookmark-button")).toBeHidden();
+  await page.locator("#bookmark-button").evaluate(element => (element as HTMLButtonElement).click());
   await expect(page.locator("#bookmark-button")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#notes-count")).toHaveText("2");
 

@@ -31,6 +31,7 @@ test("table of contents follows the current EPUB chapter", async ({ page }, info
   await openEpub(page);
   const entries = page.locator("#reader-toc-list .reader-toc-entry");
   await expect(entries).toHaveCount(2);
+  await expect(page.locator("#chapter-label")).toHaveText("First chapter");
 
   await expect(entries.nth(0)).toHaveAttribute("aria-current", "location");
   await expect(entries.nth(1)).not.toHaveAttribute("aria-current", "location");
@@ -41,7 +42,9 @@ test("table of contents follows the current EPUB chapter", async ({ page }, info
   await expect(entries.nth(1)).toHaveAttribute("aria-current", "location");
   await expect(entries.nth(0)).not.toHaveAttribute("aria-current", "location");
   await expect(page.locator("#reader-toc")).toHaveValue("chapter2.xhtml");
+  await expect(page.locator("#chapter-label")).toHaveText("Second chapter");
 
+  await page.screenshot({ path: info.outputPath(`current-chapter-toc-${info.project.name}-light.png`) });
   await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   await page.screenshot({ path: info.outputPath(`current-chapter-toc-${info.project.name}-dark.png`) });
 
@@ -63,4 +66,14 @@ test("table of contents follows anchors within the same EPUB chapter", async ({ 
   await expect(entries.nth(2)).toHaveAttribute("aria-current", "location");
   await expect(entries.nth(1)).not.toHaveAttribute("aria-current", "location");
   await expect(page.locator("#reader-toc")).toHaveValue("chapter2.xhtml#late-section");
+  await expect(page.locator("#chapter-label")).toHaveText("Late section");
+});
+
+test("EPUB without named TOC chapters falls back to calculated reading pagination", async ({ page }) => {
+  const zip = await JSZip.loadAsync(await multiChapterFixture());
+  zip.file("OEBPS/nav.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Navigation</title></head><body><p>No table of contents</p></body></html>');
+  await openEpub(page, await zip.generateAsync({ type: "nodebuffer", compression: "STORE" }));
+  await expect(page.locator("#chapter-label")).toBeHidden();
+  await expect(page.locator("#position-label")).toHaveText(/Reading page \d+ of \d+/);
+  await expect(page.locator("#position-label")).not.toContainText("Section");
 });

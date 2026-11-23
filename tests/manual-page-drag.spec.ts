@@ -1,15 +1,15 @@
 import { test, expect } from "@playwright/test";
-import { epubFixture, login, mockCloud } from "./helpers/cloud";
+import { login, mockCloud } from "./helpers/cloud";
 import { samplePdf } from "./helpers/pdf";
 import { selectReaderOption } from "./helpers/reader-options";
 
-for (const format of ["epub", "pdf", "pdf-original"] as const) test(`${format}: manual phone drag follows while held and completes on release`, async ({ page }, info) => {
+for (const format of ["pdf", "pdf-original"] as const) test(`${format}: manual phone drag follows while held and completes on release`, async ({ page }, info) => {
   test.skip(info.project.name !== "android", "Manual touch paging");
   await page.setViewportSize(format === "pdf-original" ? { width: 844, height: 390 } : { width: 375, height: 844 });
   await mockCloud(page, true);
   await page.goto("/"); await login(page);
-  await page.locator("#file-input").setInputFiles({ name: `Manual.${format === "epub" ? "epub" : "pdf"}`, mimeType: format === "epub" ? "application/epub+zip" : "application/pdf", buffer: format === "epub" ? await epubFixture("manual", "Manual") : samplePdf() });
-  await expect(page.locator(format === "epub" ? "#reader-content .epub-frame iframe" : ".pdf-reading-text")).toBeVisible();
+  await page.locator("#file-input").setInputFiles({ name: "Manual.pdf", mimeType: "application/pdf", buffer: samplePdf() });
+  await expect(page.locator(".pdf-reading-text")).toBeVisible();
   if (format === "pdf-original") {
     await selectReaderOption(page, "#pdf-reading-mode", "original");
     await expect(page.locator("#position-label")).not.toContainText("·");
@@ -23,10 +23,6 @@ for (const format of ["epub", "pdf", "pdf-original"] as const) test(`${format}: 
   }));
   const origin = await savedPosition();
   const originLabel = await page.locator("#position-label").innerText();
-  if (format === "epub") {
-    await expect(page.locator('.epub-adjacent-page[data-ready="true"]')).toHaveCount(2);
-    await page.locator('.epub-adjacent-page[data-direction="1"] iframe').evaluate(el => el.setAttribute("data-prepared-page", "next"));
-  }
   const rect = (await page.locator("#reading-surface").boundingBox())!;
   const cdp = await page.context().newCDPSession(page);
   const y = rect.y + rect.height * .5, x = rect.x + rect.width * .78;
@@ -51,7 +47,6 @@ for (const format of ["epub", "pdf", "pdf-original"] as const) test(`${format}: 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(page.locator(".page-turn-preview, .page-turn-snapshot, .manual-page-hit-area")).toHaveCount(0);
   expect(await savedPosition()).toBe(origin);
-  if (format === "epub") await expect(page.locator('.epub-adjacent-page[data-direction="1"][data-ready="true"]')).toHaveCount(1);
   await drag(-rect.width*.3);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(page.locator(".page-turn-preview, .page-turn-snapshot")).toHaveCount(0);
@@ -77,31 +72,4 @@ for (const format of ["epub", "pdf", "pdf-original"] as const) test(`${format}: 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(page.locator(".page-turn-preview, .page-turn-snapshot")).toHaveCount(0);
   await expect.poll(savedPosition).not.toBe(committed);
-  if (format === "epub") {
-    // Repeated forward/back turns must reveal real, already-rendered text and
-    // preserve that exact iframe through release (no second display/render).
-    for (let i = 0; i < 3; i++) for (const direction of [1, -1]) {
-      const cached = page.locator(`.epub-adjacent-page[data-direction="${direction}"][data-ready="true"]`);
-      await expect(cached).toHaveCount(1);
-      const marker = `prepared-${i}-${direction}`;
-      await cached.locator("iframe").evaluate((el, id) => el.setAttribute("data-prepared-page", id), marker);
-      const from = direction === 1 ? x : left;
-      await cdp.send("Input.dispatchTouchEvent", {type:"touchStart",touchPoints:[{x:from,y}]});
-      await cdp.send("Input.dispatchTouchEvent", {type:"touchMove",touchPoints:[{x:from-direction*40,y}]});
-      await cdp.send("Input.dispatchTouchEvent", {type:"touchMove",touchPoints:[{x:from-direction*rect.width*.3,y}]});
-      await expect(page.locator(".page-turn-preview")).toBeVisible();
-      expect(await page.locator(".page-turn-preview iframe").evaluate(el => (el as HTMLIFrameElement).contentDocument?.body.textContent?.trim().length)).toBeGreaterThan(20);
-      await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
-      await expect(page.locator(".page-turn-preview")).toHaveCount(0);
-      await expect(page.locator("#reader-content iframe")).toHaveAttribute("data-prepared-page", marker);
-    }
-    const beforeResize = await savedPosition();
-    await drag(-rect.width*.3);
-    await page.setViewportSize({width:844,height:390});
-    await cdp.send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
-    await expect(page.locator(".page-turn-preview, .page-turn-snapshot")).toHaveCount(0);
-    expect(await savedPosition()).toBe(beforeResize);
-    await page.locator("#next-button").click();
-    await expect.poll(savedPosition).not.toBe(beforeResize);
-  }
 });

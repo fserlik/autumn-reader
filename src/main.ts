@@ -56,7 +56,7 @@ import { initializeAutoBookSync } from "./services/preferences/auto-sync-books";
 import { loadShortcutBindings, shortcutActionForEvent, type ShortcutAction } from "./services/preferences/shortcuts";
 import { availableSystemFonts, fontCss } from "./services/preferences/fonts";
 import { dictionaryService, type DictionarySource } from "./services/dictionary";
-import { cancelLocalSynthesis, chooseVoiceFile, discardPreparedVoiceImport, formatModelBytes, importedVoices, installPreparedVoice, installedPackages, knownVoices, loadBookTtsPreferences, loadTtsPreferences, localDeviceVoices, LocalTtsPlayer, nativeDeviceVoices, nativePause, nativeResume, nativeSpeak, nativeStop, prepareVoiceImport, preferredVoice, refreshDeviceVoices, removeImportedVoice, runtimeStatus, saveBookTtsPreferences, saveTtsPreferences, supportsLocalNeuralTts, synthesizeLocal, ttsEngines, usesNativeSystemTts, type BookTtsPreferences, type CatalogVoice, type InstalledPackage, type PreparedVoiceImport, type TtsEngineId, type TtsGlobalPreferences, type TtsRuntimeStatus, type TtsVoice } from "./services/tts";
+import { cancelLocalSynthesis, cancelPackageDownload, chooseVoiceFile, discardPreparedVoiceImport, downloadPackage, formatModelBytes, importedVoices, installPreparedVoice, installedPackages, knownVoices, loadBookTtsPreferences, loadTtsPreferences, localDeviceVoices, LocalTtsPlayer, logTtsDiagnostic, nativeDeviceVoices, nativePause, nativeResume, nativeSpeak, nativeStop, prepareVoiceImport, preferredVoice, refreshDeviceVoices, removeImportedVoice, removePackage, runtimeStatus, saveBookTtsPreferences, saveTtsPreferences, supportsLocalNeuralTts, synthesizeLocal, ttsEngines, ttsPackages, usesNativeSystemTts, type BookTtsPreferences, type CatalogVoice, type InstalledPackage, type PreparedVoiceImport, type TtsDownloadProgress, type TtsEngineId, type TtsGlobalPreferences, type TtsRuntimeStatus, type TtsVoice } from "./services/tts";
 import { clearSpeechHighlight, collectVisibleSpeechSource, locateSpeechChunks, setSpeechHighlight, type SpeechSource, type SpeechSourceRegion } from "./services/tts/highlight";
 import { ReaderHistory, type ReaderPosition } from "./readers/history";
 import { epubSearch, pdfSearch, quoteRects, type BookSearch, type SearchResult } from "./readers/search";
@@ -68,8 +68,6 @@ import { translationService } from "./services/translation";
 import { mountTranslation, type TranslationUI } from "./ui/translation";
 import { pdfDestination, pdfPageLinks } from "./readers/pdf-navigation";
 import { readingActivity } from "./services/reading/activity";
-import { splitSpeechText } from "../shared/ai-speech";
-import { aiSpeech, loadAiSpeechPreferences, saveAiSpeechPreferences, type AiSpeechUsage, type AiSpeechVoice } from "./services/ai-speech";
 import { plans } from "./services/plans";
 import { connectivity, isNetworkFailure } from "./services/connectivity";
 
@@ -80,6 +78,8 @@ const icons = {
   settings: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',
   plans: '<path d="M4 7h16v13H4z"/><path d="M7 4h10v3M8 11h8M8 15h5"/>',
   collapse: '<path d="m15 18-6-6 6-6"/>',
+  chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
   back: '<path d="M19 12H5m6 6-6-6 6-6"/>',
@@ -91,6 +91,9 @@ const icons = {
   brightness: '<circle cx="12" cy="12" r="3.5"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6m11 11 1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6m11-11 1.6-1.6"/>',
   textSize: '<path d="M3 6V4h10v2M8 4v16M5 20h6M15 10V8h6v2m-3-2v12m-2.5 0h5"/>',
   speech: '<path d="M5 10v4h3l4 3V7l-4 3H5zM16 9.2a4 4 0 0 1 0 5.6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  volume: '<path d="M4 9v6h4l5 4V5L8 9H4zM17 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11"/>',
+  speed: '<path d="M4.9 19a9 9 0 1 1 14.2 0M12 13l4-4M7 19h10"/>',
   play: '<path d="m8 5 11 7-11 7V5z"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1"/>',
@@ -241,38 +244,44 @@ app.innerHTML = `
 
           </section>
           <section id="settings-tts-panel" class="settings-section tts-settings" role="tabpanel" aria-labelledby="settings-tts-tab" tabindex="0" hidden>
-            <div class="settings-section-heading"><h2>${t("ttsSettingsTitle")}</h2><p>${t("ttsVoiceLibraryHelp")}</p></div>
+            <div class="settings-section-heading"><h2>${t("ttsSettingsTitle")}</h2><p>${t("ttsSettingsHelp")}</p></div>
             <div class="tts-settings-sheet">
-              <section id="tts-cloud-settings" data-online-only class="tts-cloud-settings" aria-labelledby="tts-cloud-settings-title" aria-busy="false">
-                <div class="tts-cloud-heading">
-                  <div><h3 id="tts-cloud-settings-title">${t("aiSpeechSettingsTitle")}</h3><p>${t("aiSpeechSettingsHelp")}</p></div>
-                  <strong id="tts-cloud-service-status" class="tts-cloud-service-status" role="status" aria-live="polite">${t("aiSpeechLoading")}</strong>
-                </div>
-                <dl id="tts-cloud-usage" class="tts-cloud-usage" hidden>
-                  <div><dt>${t("aiSpeechQuotaMonthly")}</dt><dd id="tts-cloud-included"></dd></div>
-                  <div><dt>${t("aiSpeechUsed")}</dt><dd id="tts-cloud-used"></dd></div>
-                  <div><dt>${t("aiSpeechRemaining")}</dt><dd id="tts-cloud-remaining"></dd></div>
-                  <div><dt>${t("aiSpeechReset", { date: "" })}</dt><dd id="tts-cloud-reset"></dd></div>
-                </dl>
-                <label id="tts-cloud-voice-field" class="tts-cloud-voice-field" hidden><span>${t("aiSpeechPreferredVoice")}</span><select id="tts-cloud-preferred-voice"></select></label>
-                <p class="tts-cloud-note">${t("aiSpeechCachedHelp")}</p>
+              <section class="tts-engine-panel" aria-labelledby="tts-engine-title">
+                <header class="tts-panel-heading"><span class="tts-panel-icon" aria-hidden="true">${svg("speech", 23)}</span><div><h3 id="tts-engine-title">${t("ttsSpeechEngine")}</h3><p>${t("ttsSpeechEngineHelp")}</p></div></header>
+                <div id="tts-engine-manager" class="tts-engine-cards" role="group" aria-label="${t("ttsEngine")}"></div>
               </section>
-              <div class="tts-engine-ledger">
-                <div class="settings-copy"><h3>${t("ttsEngine")}</h3><p id="tts-engine-help"></p></div>
-                <div class="tts-engine-options" role="radiogroup" aria-label="${t("ttsEngine")}">
-                  <button type="button" data-tts-engine="system" role="radio">${t("ttsEngineSystem")}</button>
-                  <button type="button" data-tts-engine="piper" role="radio">${t("ttsEnginePiper")}</button>
-                  <button type="button" data-tts-engine="kokoro" role="radio">${t("ttsEngineKokoro")}</button>
-                </div>
+              <div class="tts-settings-columns">
+                <section class="tts-voices-panel" aria-labelledby="tts-voices-title">
+                  <header class="tts-catalog-heading">
+                    <div class="tts-catalog-title"><span class="tts-panel-icon" aria-hidden="true">${svg("speech", 22)}</span><div><h3 id="tts-voices-title">${t("ttsVoiceLibrary")}</h3><p>${t("ttsChooseVoiceHelp")}</p></div></div>
+                    <div class="tts-library-tools">
+                      <label class="tts-voice-search" for="tts-voice-search">${svg("search", 16)}<input id="tts-voice-search" type="search" placeholder="${t("ttsSearchVoices")}" aria-label="${t("ttsSearchVoices")}" /></label>
+                      <button id="tts-refresh-voices" class="tts-quiet-action" type="button" aria-label="${t("ttsFindDeviceVoices")}" title="${t("ttsFindDeviceVoices")}">${svg("refresh", 17)}</button>
+                      <button id="tts-import-voice" class="tts-quiet-action" type="button" aria-label="${t("ttsImportVoice")}" title="${t("ttsImportVoice")}">${svg("plus", 17)}</button>
+                    </div>
+                  </header>
+                  <details class="tts-catalog-filters"><summary>${t("ttsVoiceFilters")}</summary>
+                    <div class="tts-catalog-filter-fields">
+                      <label><span>${t("ttsFilterLanguage")}</span><select id="tts-language-filter"></select></label>
+                      <label><span>${t("ttsFilterRegion")}</span><select id="tts-region-filter"></select></label>
+                      <label><span>${t("ttsFilterEngine")}</span><select id="tts-engine-filter"><option value="all">${t("ttsFilterAll")}</option><option value="system">${t("ttsEngineSystem")}</option>${isAndroid ? "" : `<option value="piper">${t("ttsEnginePiper")}</option><option value="kokoro">${t("ttsEngineKokoro")}</option>`}</select></label>
+                    </div>
+                  </details>
+                  <div id="tts-voice-scroll" class="tts-voice-scroll" tabindex="0" aria-label="${t("ttsVoiceLibrary")}">
+                    <p id="tts-voice-status" class="tts-catalog-status" role="status" aria-live="polite"></p>
+                    <div id="tts-voice-library" class="tts-voice-catalog"></div>
+                  </div>
+                </section>
+                <section class="tts-playback-panel" aria-labelledby="tts-playback-title">
+                  <header class="tts-panel-heading"><span class="tts-panel-icon" aria-hidden="true">${svg("settings", 22)}</span><h3 id="tts-playback-title">${t("ttsPlaybackSettings")}</h3></header>
+                  <div class="tts-playback-controls">
+                    <label class="tts-playback-control" for="tts-default-rate"><span>${svg("speed", 22)}<strong>${t("ttsSpeed")}</strong></span><output id="tts-default-rate-value" for="tts-default-rate">1.00×</output></label>
+                    <input id="tts-default-rate" class="tts-playback-range" type="range" min="0.5" max="2" step="0.1" aria-label="${t("ttsSpeed")}" />
+                    <label class="tts-playback-control" for="tts-volume"><span>${svg("volume", 22)}<strong>${t("ttsVolume")}</strong></span><output id="tts-volume-value" for="tts-volume">100%</output></label>
+                    <input id="tts-volume" class="tts-playback-range" type="range" min="0" max="100" step="1" aria-label="${t("ttsVolume")}" />
+                  </div>
+                </section>
               </div>
-              <div class="tts-catalog-heading"><div><h3>${t("ttsVoiceLibrary")}</h3><p>${t("ttsInstalledLibraryHelp")}</p></div><div class="tts-library-actions"><button id="tts-refresh-voices" class="text-link" type="button">${svg("refresh", 16)}<span>${t("ttsFindDeviceVoices")}</span></button><button id="tts-import-voice" class="text-link" type="button">${svg("plus", 16)}<span>${t("ttsImportVoice")}</span></button></div></div>
-              <div class="tts-catalog-filters">
-                <label><span>${t("ttsFilterLanguage")}</span><select id="tts-language-filter"></select></label>
-                <label><span>${t("ttsFilterRegion")}</span><select id="tts-region-filter"></select></label>
-                <label><span>${t("ttsFilterEngine")}</span><select id="tts-engine-filter"><option value="all">${t("ttsFilterAll")}</option><option value="system">${t("ttsEngineSystem")}</option><option value="piper">${t("ttsEnginePiper")}</option><option value="kokoro">${t("ttsEngineKokoro")}</option></select></label>
-              </div>
-              <div id="tts-voice-library" class="tts-voice-catalog"></div>
-              <p id="tts-voice-status" class="tts-catalog-status" role="status" aria-live="polite"></p>
             </div>
             <dialog id="tts-import-dialog" class="account-dialog tts-import-dialog" aria-labelledby="tts-import-title">
               <form id="tts-import-form">
@@ -331,6 +340,7 @@ app.innerHTML = `
               <div id="reader-sidebar-tts-body"></div>
             </section>
           </aside>
+          <button id="reader-sidebar-toggle" class="reader-sidebar-toggle" type="button" aria-controls="reader-sidebar" aria-expanded="true" aria-label="${t("sidebarCollapse")}">${svg("chevronLeft", 16)}</button>
           <div class="reader-toolbar">
             <button id="back-button" class="back-button" type="button">${svg("back", 18)}<span>${t("back")}</span></button>
             <div class="reader-tool-strip" role="toolbar" aria-label="${t("readingOptions")}">
@@ -339,7 +349,7 @@ app.innerHTML = `
               <button id="speech-toggle" class="reader-tool-button reader-mobile-tool" data-reader-options-trigger type="button" title="${t("textToSpeech")}" aria-label="${t("textToSpeech")}" aria-controls="speech-panel" aria-expanded="false" hidden>${svg("speech", 19)}</button>
               <button id="layout-toggle" class="reader-tool-button reader-mobile-tool" data-reader-options-trigger type="button" title="${t("layoutOptions")}" aria-label="${t("layoutOptions")}" aria-controls="layout-panel" aria-expanded="false">${svg("bookLayout", 19)}</button>
               <button id="all-notes-button" class="reader-notes-button reader-mobile-tool" type="button" aria-haspopup="dialog" aria-controls="all-notes-dialog">${svg("notes", 17)}<span>${t("notes")}</span><span id="notes-count" class="notes-count">0</span></button>
-              <button id="bookmark-button" class="reader-tool-button" type="button" title="${t("addBookmark")}" aria-label="${t("addBookmark")}" aria-pressed="false" disabled>${svg("bookmark", 18)}</button>
+              <button id="bookmark-button" class="reader-tool-button" type="button" title="${t("addBookmark")}" aria-label="${t("addBookmark")}" aria-pressed="false" disabled hidden>${svg("bookmark", 18)}</button>
               <button id="page-overview-button" class="reader-tool-button" type="button" title="${t("pageOverview")}" aria-label="${t("pageOverview")}" aria-controls="page-overview" aria-pressed="false" disabled>${svg("pageGrid", 18)}</button>
               <button id="book-search-button" class="reader-tool-button" type="button" title="${t("searchInBook")}" aria-label="${t("searchInBook")}" aria-controls="book-search-panel">${svg("search", 18)}</button>
               <button id="reader-settings-toggle" class="reader-tool-button reader-desktop-tool" type="button" title="${t("readerBookSettings")}" aria-label="${t("readerBookSettings")}" aria-controls="reader-options" aria-expanded="false">${svg("more", 21)}</button>
@@ -496,6 +506,8 @@ let pageTurn: PageTurn | undefined;
 interface AdjacentEpubPage { element: HTMLDivElement; active: Rendition; ready: Promise<void>; settled: boolean }
 const adjacentEpubPages = new Map<-1|1, AdjacentEpubPage>();
 let adjacentEpubKey = "", adjacentEpubTimer: number | undefined;
+let epubSwipeSelectionSuppressed = false;
+const epubSwipeSelectionDocuments = new Set<Document>();
 const pageTurnAnimationKey = "autumn-page-turn-animation";
 let pageTurnAnimationEnabled = localStorage.getItem(pageTurnAnimationKey) !== "off";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -508,10 +520,8 @@ let bookTtsPreferences: BookTtsPreferences = { rate: 1, pitch: 1, voiceId: "" };
 let ttsVoices: TtsVoice[] = [];
 let ttsInstalled: InstalledPackage[] = [];
 let ttsImportedVoices: CatalogVoice[] = [];
-let cloudTtsVoices: AiSpeechVoice[] = [];
-let cloudTtsUsage: AiSpeechUsage | undefined;
-let cloudTtsRefreshSequence = 0;
-let ttsRuntime: TtsRuntimeStatus = { available: false, version: "", platform: "web", architecture: "", supportsPiper: false, supportsKokoro: false, memoryMb: undefined };
+const ttsDownloads = new Map<string, TtsDownloadProgress | { packageId: string; error: string }>();
+let ttsRuntime: TtsRuntimeStatus = { available: false, version: "", platform: "web", architecture: "", supportsPiper: false, supportsKokoro: false, runtimeInstalled: false, runtimeBytes: 0, runtimeDownloadBytes: 0, memoryMb: undefined };
 let ttsState: "idle" | "playing" | "paused" = "idle";
 let ttsSequence = 0;
 let ttsChunks: string[] = [];
@@ -520,6 +530,9 @@ let ttsSource: SpeechSource | undefined;
 let ttsChunkOffsets: { start: number; end: number }[] = [];
 const localTtsPlayer = new LocalTtsPlayer();
 const ttsPreviewPlayer = new LocalTtsPlayer();
+localTtsPlayer.setVolume(ttsPreferences.volume);
+ttsPreviewPlayer.setVolume(ttsPreferences.volume);
+let currentSpeechUtterance: SpeechSynthesisUtterance | undefined;
 let localTtsPrefetch: { index: number; request: ReturnType<typeof synthesizeLocal> } | undefined;
 let bookPageOverrides: BookPageOverrides = {};
 let pagePreferences = globalPagePreferences;
@@ -541,6 +554,7 @@ const pdfOutlineDestinations = new Map<string, unknown>();
 interface ReaderTocTarget {
   button: HTMLButtonElement;
   value: string;
+  label: string;
   order: number;
   format: "pdf" | "epub";
   destination?: unknown;
@@ -550,6 +564,7 @@ interface ReaderTocTarget {
   cfi?: string;
 }
 const readerTocTargets: ReaderTocTarget[] = [];
+let currentReaderTocTarget: ReaderTocTarget | undefined;
 const epubCfiComparator = new EpubCFI();
 let pdfSelectionListener: AbortController | null = null;
 let epubBook: EpubBook | null = null;
@@ -558,6 +573,7 @@ let pdfTextView: PdfTextView | null = null;
 let pdfReadingMode: "text" | "original" = "text";
 let pdfZoom = 100;
 let pdfNavigationBusy = false;
+let epubNavigationBusy = false;
 let pdfNavigationToken = 0;
 const pdfTextCache = new Map<number, PdfTextBlock[]>();
 let loadSequence = 0;
@@ -614,10 +630,24 @@ function newId(): string {
   return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10).join("")}`;
 }
 
+function positionToast(): void {
+  const toast = $<HTMLDivElement>("#toast");
+  const workspace = toast.closest<HTMLElement>(".workspace");
+  if (!workspace || view !== "reader") { toast.style.removeProperty("--reader-toast-bottom"); return; }
+  const footer = workspace.querySelector<HTMLElement>(".reader-bottom");
+  const visible = footer && getComputedStyle(footer).display !== "none" && footer.getClientRects().length > 0;
+  const workspaceBottom = workspace.getBoundingClientRect().bottom;
+  const footerTop = visible ? footer.getBoundingClientRect().top : workspaceBottom;
+  toast.style.setProperty("--reader-toast-bottom", `${Math.ceil(workspaceBottom - footerTop + (visible ? 12 : 16))}px`);
+}
+
+window.addEventListener("resize", positionToast, { passive: true });
+
 function showToast(message: string): void {
   const toast = $<HTMLDivElement>("#toast");
   toast.textContent = message;
   toast.hidden = false;
+  positionToast();
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.hidden = true), 4000);
 }
@@ -669,6 +699,7 @@ function setView(next: View): void {
   if (next === "profile") void profilePage?.activate();
   else profilePage?.deactivate();
   $<HTMLElement>(".workspace").dataset.view = next;
+  positionToast();
   if (next === "home" || next === "library" || next === "profile") lastCollectionView = next;
   for (const section of document.querySelectorAll<HTMLElement>(".view")) section.hidden = section.id !== `view-${next}`;
   $<HTMLButtonElement>("#import-button").hidden = next !== "library";
@@ -984,6 +1015,7 @@ function renderReaderBookSummary(book: StoredBook): void {
 function resetReaderToc(): HTMLSelectElement {
   const select = $<HTMLSelectElement>("#reader-toc");
   readerTocTargets.length = 0;
+  currentReaderTocTarget = undefined;
   select.replaceChildren(new Option(t("tableOfContents"), ""));
   const empty = document.createElement("p");
   empty.className = "reader-sidebar-empty";
@@ -1008,7 +1040,7 @@ function addReaderTocEntry(select: HTMLSelectElement, label: string, value: stri
   });
   list.append(button);
   const target: ReaderTocTarget = {
-    button, value, order: readerTocTargets.length,
+    button, value, label: label.trim(), order: readerTocTargets.length,
     format: location?.format ?? (currentBook?.format === "pdf" ? "pdf" : "epub"),
     destination: location?.destination, sectionIndex: location?.sectionIndex, fragment: location?.fragment,
   };
@@ -1016,7 +1048,7 @@ function addReaderTocEntry(select: HTMLSelectElement, label: string, value: stri
   return target;
 }
 
-function updateReaderTocActive(reveal = false): void {
+function updateReaderTocActive(reveal = false): ReaderTocTarget | undefined {
   let active: ReaderTocTarget | undefined;
   if (currentBook?.format === "pdf") {
     for (const target of readerTocTargets) {
@@ -1044,8 +1076,38 @@ function updateReaderTocActive(reveal = false): void {
   }
   const select = $<HTMLSelectElement>("#reader-toc");
   select.value = active?.value ?? "";
+  currentReaderTocTarget = active;
   if (active && (reveal || previous !== active) && !$<HTMLElement>("#reader-sidebar-contents").hidden)
     active.button.scrollIntoView({ block: "nearest", inline: "nearest" });
+  return active;
+}
+
+function usableEpubChapterTitle(target: ReaderTocTarget | undefined): string | undefined {
+  const label = target?.label.trim();
+  if (!label || /^section\s+\d+$/i.test(label)) return undefined;
+  return label;
+}
+
+function epubReadingPage(cfi: string, fallback: { page: number; total: number }): string {
+  if (!epubBook) return `${fallback.page}/${fallback.total}`;
+  const pageList = epubBook.pageList as typeof epubBook.pageList & { lastPage?: number };
+  const page = epubBook.pageList.pageFromCfi(cfi) as unknown as number | string;
+  const pageTotal = pageList.lastPage ?? NaN;
+  if (page !== -1 && Number.isFinite(pageTotal) && pageTotal > 0) {
+    return t("pageOf", { page, total: pageTotal });
+  }
+  const locations = epubBook.locations;
+  const locationTotal = locations.length() - 1;
+  if (locationTotal > 0) {
+    const index = locations.locationFromCfi(cfi) as unknown as number;
+    if (index >= 0) return t("readingPageOf", { page: Math.min(index + 1, locationTotal), total: locationTotal });
+  }
+  return t("readingPageOf", { page: fallback.page, total: fallback.total });
+}
+
+function epubPositionLabel(location: Location): string {
+  return usableEpubChapterTitle(currentReaderTocTarget)
+    ?? epubReadingPage(location.start.cfi, { page: location.start.displayed.page, total: location.start.displayed.total });
 }
 
 async function resolvePdfTocTargets(document: PDFDocumentProxy, sequence: number): Promise<void> {
@@ -1084,6 +1146,7 @@ async function resolveEpubTocTargets(book: EpubBook, sequence: number): Promise<
     finally { section.unload(); }
   }
   updateReaderTocActive();
+  if (sequence === loadSequence && epubBook === book) updatePosition();
 }
 const coverLoading = new Set<string>();
 const coverObserver = new IntersectionObserver(entries => {
@@ -1431,15 +1494,22 @@ function updatePosition(): void {
     const marker = currentBook.format === "pdf" ? `pdf:${pdfPosition.page}:${pdfTextView?.index ?? 0}` : (rendition?.location?.start?.cfi ?? "");
     readingActivity.position(marker);
   }
+  updateReaderTocActive();
+  const epubLocation = currentBook.format === "epub" ? rendition?.location?.start : undefined;
+  const chapterTitle = epubLocation ? usableEpubChapterTitle(currentReaderTocTarget) : undefined;
+  const epubPage = epubLocation
+    ? epubReadingPage(epubLocation.cfi, { page: epubLocation.displayed.page, total: epubLocation.displayed.total })
+    : undefined;
   const position = currentBook.format === "pdf"
     ? t("pageOf", { page: pdfPosition.page, total: pdfDocument?.numPages ?? "…" })
-    : rendition?.location?.start ? `${t("section", { number: rendition.location.start.index + 1 })} · ${rendition.location.start.displayed.page}/${rendition.location.start.displayed.total}` : t("book");
+    : epubLocation ? (chapterTitle ? `${epubLocation.displayed.page}/${epubLocation.displayed.total}` : epubPage!) : t("book");
   $<HTMLSpanElement>("#position-label").textContent = pdfTextView && pdfTextView.count > 1
     ? `${position} · ${pdfTextView.index + 1}/${pdfTextView.count}` : position;
-  $<HTMLSpanElement>("#chapter-label").textContent = currentBook.format === "epub" && rendition?.location?.start
-    ? t("section", { number: rendition.location.start.index + 1 }) : "";
-  $<HTMLButtonElement>("#previous-button").disabled = Boolean(pageOverview?.opened) || Boolean(pageTurn) || pdfNavigationBusy || (currentBook.format === "pdf" && pdfPosition.page <= 1 && (!pdfTextView || pdfTextView.index === 0));
-  $<HTMLButtonElement>("#next-button").disabled = Boolean(pageOverview?.opened) || Boolean(pageTurn) || pdfNavigationBusy || (currentBook.format === "pdf" && pdfPosition.page >= (pdfDocument?.numPages ?? Infinity) && (!pdfTextView || pdfTextView.index === pdfTextView.count - 1));
+  const chapterLabel = $<HTMLSpanElement>("#chapter-label");
+  chapterLabel.textContent = chapterTitle ?? "";
+  chapterLabel.hidden = !chapterTitle;
+  $<HTMLButtonElement>("#previous-button").disabled = Boolean(pageOverview?.opened) || Boolean(pageTurn) || pdfNavigationBusy || epubNavigationBusy || (currentBook.format === "pdf" && pdfPosition.page <= 1 && (!pdfTextView || pdfTextView.index === 0));
+  $<HTMLButtonElement>("#next-button").disabled = Boolean(pageOverview?.opened) || Boolean(pageTurn) || pdfNavigationBusy || epubNavigationBusy || (currentBook.format === "pdf" && pdfPosition.page >= (pdfDocument?.numPages ?? Infinity) && (!pdfTextView || pdfTextView.index === pdfTextView.count - 1));
   $<HTMLButtonElement>("#page-overview-button").disabled = currentBook.format === "pdf" ? !pdfDocument : !epubBook;
   updateBookmarkButton();
   scheduleAdjacentEpubPages();
@@ -1457,7 +1527,6 @@ function updatePosition(): void {
   mode.value = pdfTextView ? "text" : "original";
   mode.options[0].disabled = currentBook.format === "pdf" && pdfTextCache.get(pdfPosition.page)?.length === 0;
   mode.title = mode.options[0].disabled ? t("pdfImagePage") : t("readingMode");
-  updateReaderTocActive();
   if (!$("#speech-panel").hasAttribute("hidden")) updateTtsPlayer();
 }
 
@@ -1501,7 +1570,7 @@ function bookmarkAtCurrentPosition(): BookNote | undefined {
 function updateBookmarkButton(): void {
   const button = $<HTMLButtonElement>("#bookmark-button");
   const active = Boolean(bookmarkAtCurrentPosition());
-  button.disabled = !currentBook || (currentBook.format === "epub" && !(stableLayoutAnchor ?? epubPosition.cfi));
+  button.disabled = Boolean(pageTurn) || pdfNavigationBusy || epubNavigationBusy || !currentBook || (currentBook.format === "epub" && !(stableLayoutAnchor ?? epubPosition.cfi));
   button.setAttribute("aria-pressed", String(active));
   const label = t(active ? "removeBookmark" : "addBookmark");
   button.title = label;
@@ -1509,6 +1578,7 @@ function updateBookmarkButton(): void {
 }
 
 async function toggleBookmark(): Promise<void> {
+  if (pageTurn || pdfNavigationBusy || epubNavigationBusy) return;
   ++readerPositionRevision; restoringRemotePosition = false;
   const book = currentBook;
   if (!book) return;
@@ -2008,9 +2078,41 @@ async function clearReader(): Promise<void> {
   readerContent.classList.remove("pdf-content", "pdf-reflow-content");
 }
 
+function applyEpubSwipeSelectionLock(document: Document): void {
+  if (!epubSwipeSelectionSuppressed || !document.head) return;
+  let style = document.getElementById("autumn-epub-swipe-selection-lock") as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "autumn-epub-swipe-selection-lock";
+    style.textContent = "html, body, html * { -webkit-user-select: none !important; user-select: none !important; }";
+    document.head.append(style);
+  }
+  epubSwipeSelectionDocuments.add(document);
+  document.getSelection()?.removeAllRanges();
+}
+
+function setEpubSwipeSelectionSuppressed(suppressed: boolean): void {
+  epubSwipeSelectionSuppressed = suppressed;
+  if (!suppressed) {
+    for (const document of epubSwipeSelectionDocuments) document.getElementById("autumn-epub-swipe-selection-lock")?.remove();
+    epubSwipeSelectionDocuments.clear();
+    return;
+  }
+  hideNoteMenu();
+  const renditions = new Set<Rendition>();
+  if (rendition) renditions.add(rendition);
+  if (pageTurn?.preview) renditions.add(pageTurn.preview);
+  for (const entry of adjacentEpubPages.values()) renditions.add(entry.active);
+  for (const active of renditions) {
+    const content: unknown = active.getContents();
+    if (Array.isArray(content)) for (const item of content as Contents[]) applyEpubSwipeSelectionLock(item.document);
+  }
+}
+
 function configureEpubReader(active: Rendition, book: StoredBook): void {
       active.hooks.content.register((contents: Contents) => {
         const typographyReady = standardizeEpubPage(contents);
+        applyEpubSwipeSelectionLock(contents.document);
         addTapNavigation(contents.document, () => contents.window.getSelection());
         const selectedText = () => {
           const selection = contents.window.getSelection();
@@ -2028,6 +2130,7 @@ function configureEpubReader(active: Rendition, book: StoredBook): void {
           return { quote, anchor: { format: "epub" as const, cfi }, x: frameRect.left + rect.left, y: frameRect.top + rect.bottom + 8 };
         };
         contents.document.addEventListener("contextmenu", (event) => {
+          if (epubSwipeSelectionSuppressed) { event.preventDefault(); event.stopPropagation(); return; }
           const note = selectedText();
           if (!note) return;
           event.preventDefault();
@@ -2041,7 +2144,11 @@ function configureEpubReader(active: Rendition, book: StoredBook): void {
         contents.document.addEventListener("pointerdown", () => {
           if (!$<HTMLDivElement>("#note-menu").hidden) hideNoteMenu();
         }, { capture: true });
-        contents.document.addEventListener("selectionchange", () => scheduleTouchNote(selectedText));
+        contents.document.addEventListener("selectstart", event => { if (epubSwipeSelectionSuppressed) event.preventDefault(); }, { capture: true });
+        contents.document.addEventListener("selectionchange", () => {
+          if (epubSwipeSelectionSuppressed) { window.clearTimeout(touchNoteTimer); return; }
+          scheduleTouchNote(selectedText);
+        });
         contents.document.addEventListener("keydown", handleReaderKeydown);
         contents.document.addEventListener("wheel", handleReaderWheel, { passive: false });
         contents.document.addEventListener("click", event => {
@@ -2054,7 +2161,8 @@ function configureEpubReader(active: Rendition, book: StoredBook): void {
       active.themes.fontSize(`${book.fontSize}%`);
       active.on("relocated", (location: Location) => {
         if (active !== rendition || currentBook?.id !== book.id) return;
-        epubPosition = { cfi: location.start.cfi, label: t("sectionPage", { section: location.start.index + 1, page: location.start.displayed.page }) };
+        updateReaderTocActive();
+        epubPosition = { cfi: location.start.cfi, label: epubPositionLabel(location) };
         if (!readerHistory.temporary && !pagePreviewActive && !readerJumpBusy && !layoutBusy && !stableLayoutAnchor) book.cfi = location.start.cfi;
         if (!readerHistory.temporary && !pagePreviewActive && !readerJumpBusy && !layoutBusy && !stableLayoutAnchor) book.percentage = epubReadingPercentage(location);
         if (!pagePreviewActive && !readerJumpBusy && !layoutBusy) readerHistory.observe(capturePosition()); updateHistory();
@@ -2294,6 +2402,12 @@ async function openBook(book: StoredBook): Promise<void> {
       toc.hidden = toc.options.length <= 1;
       updateReaderTocActive();
       void resolveEpubTocTargets(epubBook, sequence);
+      if (!readerTocTargets.some(target => usableEpubChapterTitle(target))) {
+        const openedBook = epubBook;
+        void openedBook.locations.generate(1600).then(() => {
+          if (sequence === loadSequence && epubBook === openedBook) updatePosition();
+        }).catch(() => { /* Keep the rendition's displayed pagination as fallback. */ });
+      }
       window.requestAnimationFrame(renderNoteMarkers);
     }
     readingActivity.start(book.ownerId ?? auth.state.ownerId ?? "local", book.id, book.format);
@@ -2407,7 +2521,7 @@ async function importFiles(files: FileList): Promise<void> {
 }
 
 async function navigate(direction: -1 | 1, preview = false): Promise<void> {
-  if (!currentBook || view !== "reader" || readerJumpBusy || pageOverview?.opened || (pageTurn && !preview)) return;
+  if (!currentBook || view !== "reader" || readerJumpBusy || pageOverview?.opened || epubNavigationBusy || (pageTurn && !preview)) return;
   clearSearchHighlight();
   ++readerPositionRevision; restoringRemotePosition = false;
   if (currentBook.format === "pdf" && pdfDocument) {
@@ -2440,9 +2554,12 @@ async function navigate(direction: -1 | 1, preview = false): Promise<void> {
       if (navigationToken === pdfNavigationToken) { pdfNavigationBusy = false; updatePosition(); }
     }
   } else if (rendition) {
+    const androidAutomaticTurn = preview && isAndroid && window.matchMedia("(pointer: coarse)").matches;
     stableLayoutAnchor = null; stableLayoutPercentage = null;
     const active = rendition;
-    if (preview) {
+    epubNavigationBusy = true;
+    updatePosition();
+    try {
       await settledPageMove({
         move: () => direction < 0 ? active.prev() : active.next(),
         onRelocated: handler => active.on("relocated", handler),
@@ -2454,17 +2571,21 @@ async function navigate(direction: -1 | 1, preview = false): Promise<void> {
             ? (contents as Contents[]).map(item => item.document)
             : [];
         },
-      });
-    } else await (direction < 0 ? active.prev() : active.next());
+      }, 750, androidAutomaticTurn ? 1 : 2);
+    } finally {
+      epubNavigationBusy = false;
+      updatePosition();
+    }
   }
 }
 
 function resetPageTransform(): void {
+  if (epubSwipeSelectionSuppressed) setEpubSwipeSelectionSuppressed(false);
   readerContent.getAnimations().forEach(animation => animation.cancel());
   readerContent.style.transform = ""; readerContent.style.visibility = ""; readerContent.style.willChange = "";
   readerContent.style.position = ""; readerContent.style.zIndex = "";
   readerContent.classList.remove("page-turn-sheet"); delete readerContent.dataset.turnDirection;
-  readingSurface.classList.remove("page-turning");
+  readingSurface.classList.remove("page-turning", "page-turning-manual-epub");
 }
 function clearAdjacentEpubPages(): void {
   window.clearTimeout(adjacentEpubTimer);
@@ -2503,9 +2624,6 @@ function prepareAdjacentEpubPage(direction: -1|1): AdjacentEpubPage | undefined 
   entry.ready = (async () => {
     await active.display(origin);
     if (!element.isConnected) return;
-    // CFI round-tripping is not page-exact: a first-visible character at a
-    // column edge can be mapped into the preceding column. Start from the
-    // source reader's actual viewport, not that rounded textual location.
     const contents: unknown = active.getContents();
     if (Array.isArray(contents)) await Promise.all((contents as Contents[]).map(c=>waitForStableTypography(c.document)));
     const stage = element.querySelector<HTMLElement>(".epub-container");
@@ -2519,7 +2637,7 @@ function prepareAdjacentEpubPage(direction: -1|1): AdjacentEpubPage | undefined 
   return entry;
 }
 function scheduleAdjacentEpubPages(): void {
-  if (pageTurn || !epubBook || !rendition || layoutBusy || readerJumpBusy || view !== "reader" || !animatePageTurn() || !matchMedia("(pointer: coarse)").matches) return;
+  if (pageTurn || isAndroid || !epubBook || !rendition || layoutBusy || readerJumpBusy || view !== "reader" || !animatePageTurn() || !matchMedia("(pointer: coarse)").matches) return;
   if (adjacentEpubKey === epubAdjacentKey() && adjacentEpubPages.size === 2) return;
   window.clearTimeout(adjacentEpubTimer);
   adjacentEpubTimer = window.setTimeout(() => {
@@ -2551,11 +2669,11 @@ function beginPageTurn(direction: -1|1, preloadOnly = false, manual = false): vo
     const entry = prepareAdjacentEpubPage(direction);
     if (!entry) return;
     adjacentEpubPages.delete(direction);
-    window.clearTimeout(adjacentEpubTimer);
+    clearAdjacentEpubPages();
     const turn: PageTurn = {snapshot:entry.element,live:readerContent,preview:entry.active,manual:true,origin:capturePosition(),direction,dx:0,width:readingSurface.clientWidth,sequence:loadSequence,ready:entry.ready,readySettled:entry.settled,failed:false,ending:false};
     pageTurn = turn; pagePreviewActive = true;
     entry.element.classList.remove("epub-adjacent-page"); entry.element.classList.add("page-turn-preview");
-    readingSurface.classList.add("page-turning");
+    readingSurface.classList.add("page-turning", "page-turning-manual-epub");
     readerContent.style.zIndex = "8"; readerContent.style.willChange = "transform";
     if (entry.settled) entry.element.style.visibility = "";
     turn.ready = entry.ready.then(() => {turn.readySettled=true; if(pageTurn===turn){entry.element.style.visibility="";dragPageTurn(turn.dx);}}).catch(error=>{turn.readySettled=true;turn.failed=true;if(pageTurn===turn)showToast(errorMessage(error));});
@@ -2604,21 +2722,35 @@ function beginPageTurn(direction: -1|1, preloadOnly = false, manual = false): vo
             return Array.isArray(contents) ? (contents as Contents[]).map(item => item.document) : [];
           },
         });
-        // Keep the live iframe mounted under the finger. Only the auxiliary
-        // rendition prepares the destination during a manual EPUB drag.
         cover.style.zIndex = "1";
         readerContent.style.position = "relative";
         readerContent.style.zIndex = "8";
       }
       const contents: unknown = preview.getContents();
-      if (Array.isArray(contents)) await Promise.all((contents as Contents[]).map(item => waitForStableTypography(item.document)));
+      const androidAutomaticTurn = isAndroid && window.matchMedia("(pointer: coarse)").matches && !manual;
+      if (Array.isArray(contents)) {
+        if (androidAutomaticTurn) {
+          // The live rendition is already settled on this exact page. For the
+          // Android-only automatic turn, wait for cached book fonts and one
+          // paint frame instead of repeating the full two-frame typography
+          // settle plus compositor freeze used by desktop and manual turns.
+          await Promise.all((contents as Contents[]).map(async item => {
+            try { await item.document.fonts?.ready; } catch { /* Use the same font fallback as the live reader. */ }
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          }));
+          void cover.getBoundingClientRect();
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        } else {
+          await Promise.all((contents as Contents[]).map(item => waitForStableTypography(item.document)));
 
-      // Freeze the current-page cover into a stable compositor layer before it
-      // is placed over the real reader. The destination is never rendered here.
-      cover.style.opacity = "0.999";
-      void cover.getBoundingClientRect();
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      cover.style.opacity = "1";
+          // Freeze the current-page cover into a stable compositor layer before it
+          // is placed over the real reader. The destination is never rendered here.
+          cover.style.opacity = "0.999";
+          void cover.getBoundingClientRect();
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          cover.style.opacity = "1";
+        }
+      }
     })();
   } else {
     readerContent.style.visibility = "hidden"; readerContent.style.transform = `translate3d(${direction * turn.width}px,0,0)`;
@@ -2695,8 +2827,6 @@ async function endPageTurn(commit: boolean, direction: -1|1): Promise<void> {
     if (turn.manual && turn.preview && commit && direction === turn.direction) {
       const previous = rendition!, previousElement = readerContent;
       clearAdjacentEpubPages();
-      // Promote the mounted destination in place. Reparenting an iframe would
-      // reload its document, losing both the rendered page and its listeners.
       previousElement.removeAttribute("id");
       readerContent = turn.snapshot as HTMLDivElement;
       readerContent.id = "reader-content";
@@ -2706,7 +2836,8 @@ async function endPageTurn(commit: boolean, direction: -1|1): Promise<void> {
       readerContent.style.setProperty("--reader-margin", margin);
       rendition = turn.preview; if (epubBook) epubBook.rendition = rendition;
       const location = rendition.location;
-      epubPosition = {cfi:location.start.cfi,label:t("sectionPage",{section:location.start.index+1,page:location.start.displayed.page})};
+      updateReaderTocActive();
+      epubPosition = { cfi: location.start.cfi, label: epubPositionLabel(location) };
       stableLayoutAnchor = null; stableLayoutPercentage = null;
       ++readerPositionRevision; restoringRemotePosition = false;
       previousElement.classList.add("epub-adjacent-page"); previousElement.setAttribute("aria-hidden", "true");
@@ -2778,7 +2909,7 @@ async function endPageTurn(commit: boolean, direction: -1|1): Promise<void> {
   }
 }
 async function turnPage(direction: -1|1): Promise<void> {
-  if (pageOverview?.opened) return;
+  if (pageOverview?.opened || epubNavigationBusy) return;
   if (!animatePageTurn()) { await navigate(direction); return; }
   if (!currentBook || view!=="reader" || pageTurn || readerJumpBusy || pdfNavigationBusy) return;
   beginPageTurn(direction);
@@ -2790,6 +2921,7 @@ function resetReaderChrome(): void {
   const readerView = $<HTMLElement>("#view-reader");
   const wasHidden = readerView.classList.contains("controls-hidden");
   readerView.classList.remove("controls-hidden");
+  positionToast();
   window.clearTimeout(chromeTimer);
   if (view === "reader") chromeTimer = window.setTimeout(() => {
     if (view !== "reader" || pageTurn || readerJumpBusy || readerOptions.classList.contains("is-open") ||
@@ -2798,35 +2930,67 @@ function resetReaderChrome(): void {
       pageOverview?.opened ||
       window.getSelection()?.isCollapsed === false) { resetReaderChrome(); return; }
     $<HTMLElement>("#view-reader").classList.add("controls-hidden");
+    positionToast();
     void relayoutReader();
   }, 6000);
   if (wasHidden) void relayoutReader();
 }
 function addTapNavigation(target: Document | HTMLElement, getSelection: () => Selection | null): void {
   const mobile = window.matchMedia("(pointer: coarse)").matches;
-  const manual = () => mobile && animatePageTurn();
+  const automaticEpubSwipe = (): boolean => isAndroid && mobile && currentBook?.format === "epub";
+  const epubTouchSwipe = (): boolean => mobile && currentBook?.format === "epub";
+  // PDF and non-Android touch keep their existing direct-manipulation path.
+  // Android EPUB recognizes direction only and uses the desktop turn route.
+  const manual = () => mobile && animatePageTurn() && !automaticEpubSwipe();
   bindPageGestures(target, getSelection, {
-    discrete: false,
+    discrete: automaticEpubSwipe,
     manual,
     blocked: ownGesture => view !== "reader" || !currentBook || readerJumpBusy || layoutBusy || pdfNavigationBusy || Boolean(pageOverview?.opened) || Boolean(pageTurn && !ownGesture) || !$("#note-dialog").hidden || !$("#all-notes-dialog").hidden || !$("#note-menu").hidden || Boolean(searchUI?.opened) || Boolean(translationUI?.opened),
     start: direction => {
-      if (animatePageTurn()) beginPageTurn(direction, false, manual());
+      // Start preparing the static current-page cover as soon as horizontal
+      // intent is recognized; touchend can then begin the usual turn at once.
+      if (automaticEpubSwipe() && animatePageTurn()) beginPageTurn(direction, true);
+      else if (!automaticEpubSwipe() && animatePageTurn()) beginPageTurn(direction, false, manual());
     },
     drag: dx => { if (pageTurn && !pageTurn.ending) dragPageTurn(dx); },
-    end: (commit, direction, cancelled) => {
+    end: (commit, direction, cancelled): void | Promise<void> => {
+      if (automaticEpubSwipe()) {
+        const preparedTurn = pageTurn?.preloadOnly ? pageTurn : undefined;
+        if (cancelled || !commit || callbacksBlockedForSwipe()) {
+          return preparedTurn ? endPageTurn(false, preparedTurn.direction) : undefined;
+        }
+        if (preparedTurn) {
+          if (preparedTurn.direction !== direction) {
+            return endPageTurn(false, preparedTurn.direction).then(() => turnPage(direction));
+          }
+          return endPageTurn(true, direction);
+        }
+        return animatePageTurn() ? turnPage(direction) : navigate(direction);
+      }
       const turn = pageTurn;
-      if (turn?.manual && !cancelled) {
+    if (turn?.manual && !cancelled) {
         // Distance only: speed never adds pages or commits a returned sheet.
-        void endPageTurn(Math.abs(turn.dx) >= turn.width * .2, turn.direction);
-        return;
+        return endPageTurn(Math.abs(turn.dx) >= turn.width * .2, turn.direction);
       }
       if (manual() && !turn) return;
-      if (mobile) { if (pageTurn) void endPageTurn(cancelled ? false : commit, pageTurn.direction); else if (commit) void navigate(direction); return; }
-      if (pageTurn) void endPageTurn(commit,direction); else if (commit) void navigate(direction);
+      if (mobile) { if (pageTurn) return endPageTurn(cancelled ? false : commit, pageTurn.direction); if (commit) void navigate(direction); return; }
+      if (pageTurn) return endPageTurn(commit,direction);
+      if (commit) void navigate(direction);
     },
     tap: direction => { resetReaderChrome(); if (!manual()) void turnPage(direction); },
     neutralTap: () => resetReaderChrome(),
+    ...(mobile ? {
+      horizontalSwipeEnabled: epubTouchSwipe,
+      horizontalSwipeStart: () => setEpubSwipeSelectionSuppressed(true),
+      horizontalSwipeEnd: () => { if (epubSwipeSelectionSuppressed) setEpubSwipeSelectionSuppressed(false); },
+    } : {}),
   });
+
+  function callbacksBlockedForSwipe(): boolean {
+    return view !== "reader" || !currentBook || readerJumpBusy || layoutBusy || pdfNavigationBusy || Boolean(pageOverview?.opened) ||
+      Boolean(pageTurn && !(automaticEpubSwipe() && pageTurn.preloadOnly)) || !$("#note-dialog").hidden || !$("#all-notes-dialog").hidden || !$("#note-menu").hidden ||
+      Boolean(searchUI?.opened) || Boolean(translationUI?.opened) || getSelection()?.isCollapsed === false;
+  }
 }
 
 addTapNavigation(readingSurface, () => window.getSelection());
@@ -2914,6 +3078,26 @@ homeCarousel = mountBookCarousel($<HTMLDivElement>("#recent-list"), $<HTMLButton
 const readerOptions = $<HTMLDivElement>("#reader-options");
 const readerOptionTriggers = [...document.querySelectorAll<HTMLButtonElement>("[data-reader-options-trigger]")];
 const desktopReaderMedia = window.matchMedia("(min-width: 901px) and (pointer: fine)");
+const readerSidebarToggle = $<HTMLButtonElement>("#reader-sidebar-toggle");
+const readerSidebarCollapsedKey = "autumn-reader-sidebar-collapsed";
+let readerSidebarCollapsed = localStorage.getItem(readerSidebarCollapsedKey) === "true";
+const applyReaderSidebarCollapsed = (collapsed: boolean): void => {
+  readerSidebarCollapsed = collapsed;
+  const reader = $<HTMLElement>("#view-reader");
+  reader.classList.toggle("reader-sidebar-collapsed", collapsed);
+  readerSidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+  readerSidebarToggle.setAttribute("aria-label", t(collapsed ? "sidebarExpand" : "sidebarCollapse"));
+  readerSidebarToggle.innerHTML = svg(collapsed ? "chevronRight" : "chevronLeft", 16);
+};
+applyReaderSidebarCollapsed(readerSidebarCollapsed);
+readerSidebarToggle.addEventListener("click", () => {
+  if (!desktopReaderMedia.matches) return;
+  if (currentBook?.format === "pdf" && pdfTextView) pdfPosition.offset = pdfTextView.visibleOffset();
+  const collapsed = !readerSidebarCollapsed;
+  localStorage.setItem(readerSidebarCollapsedKey, String(collapsed));
+  applyReaderSidebarCollapsed(collapsed);
+  requestAnimationFrame(() => void relayoutReader());
+});
 let activeReaderOptionsTrigger: HTMLButtonElement | null = null;
 let readerOptionsHistory = false;
 type ReaderSidebarTab = "contents" | "notes" | "tts";
@@ -2986,7 +3170,7 @@ function openDesktopReaderSettings(tab: "layout" | "appearance" = "appearance"):
 async function refreshReaderTtsAccess(): Promise<void> {
   const trigger = $<HTMLButtonElement>("#speech-toggle");
   const sidebarTrigger = $<HTMLButtonElement>("#reader-tts-tab");
-  const allowed = ttsAvailable() || installedCatalogVoices().length > 0 || cloudTtsVoices.length > 0;
+  const allowed = ttsAvailable() || installedCatalogVoices().length > 0;
   trigger.hidden = !allowed;
   sidebarTrigger.hidden = !allowed;
   if (!allowed && activeReaderSidebarTab === "tts") setReaderSidebarTab("contents");
@@ -3091,6 +3275,34 @@ function formatTtsRate(value: number): string {
   return `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(value)}×`;
 }
 
+function formatTtsSettingsRate(value: number): string {
+  return `${new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}×`;
+}
+
+function syncTtsPlaybackSettings(): void {
+  const rate = $<HTMLInputElement>("#tts-default-rate"), volume = $<HTMLInputElement>("#tts-volume");
+  rate.value = String(ttsPreferences.rate);
+  volume.value = String(Math.round(ttsPreferences.volume * 100));
+  $<HTMLOutputElement>("#tts-default-rate-value").textContent = formatTtsSettingsRate(ttsPreferences.rate);
+  $<HTMLOutputElement>("#tts-volume-value").textContent = `${new Intl.NumberFormat(language).format(Math.round(ttsPreferences.volume * 100))}%`;
+}
+
+function setTtsDefaultRate(value: number): void {
+  ttsPreferences = saveTtsPreferences({ ...ttsPreferences, rate: value });
+  syncTtsPlaybackSettings();
+}
+
+function setTtsVolume(value: number): void {
+  const volume = Math.max(0, Math.min(1, value / 100));
+  ttsPreferences = saveTtsPreferences({ ...ttsPreferences, volume });
+  localTtsPlayer.setVolume(volume);
+  ttsPreviewPlayer.setVolume(volume);
+  if (currentSpeechUtterance) currentSpeechUtterance.volume = volume;
+  syncTtsPlaybackSettings();
+}
+
+syncTtsPlaybackSettings();
+
 function ttsVoiceLabel(voice: TtsVoice): string {
   let localizedLanguage = voice.lang;
   try { localizedLanguage = new Intl.DisplayNames([language], { type: "language" }).of(voice.lang) ?? voice.lang; }
@@ -3103,7 +3315,8 @@ function ttsVoiceLabel(voice: TtsVoice): string {
 
 function engineAvailable(engine: TtsEngineId): boolean {
   if (engine === "system") return ttsAvailable();
-  return ttsRuntime.available && (engine === "piper" ? ttsRuntime.supportsPiper : ttsRuntime.supportsKokoro);
+  return ttsRuntime.available && ttsRuntime.runtimeInstalled && (engine === "piper" ? ttsRuntime.supportsPiper : ttsRuntime.supportsKokoro)
+    && installedCatalogVoices(engine).length > 0;
 }
 
 function installedCatalogVoices(engine?: TtsEngineId): CatalogVoice[] {
@@ -3123,86 +3336,6 @@ function activeCatalogVoice(): CatalogVoice | undefined {
 function activeSystemVoice(): TtsVoice | undefined {
   const override = bookTtsPreferences.voiceId.startsWith("system:") ? bookTtsPreferences.voiceId.slice(7) : "";
   return preferredVoice(ttsVoices, override || ttsPreferences.voices.system, ttsLanguage());
-}
-
-const cloudVoicePrefix = "cloud:";
-function cloudVoiceValue(voice: AiSpeechVoice): string { return `${cloudVoicePrefix}${voice.id}:${voice.language}`; }
-function isCloudVoiceValue(value = bookTtsPreferences.voiceId): boolean { return value.startsWith(cloudVoicePrefix); }
-function activeCloudVoice(): AiSpeechVoice | undefined {
-  return cloudTtsVoices.find(voice => cloudVoiceValue(voice) === bookTtsPreferences.voiceId);
-}
-function preferredCloudVoice(): AiSpeechVoice | undefined {
-  const owner = auth.state.ownerId;
-  if (!owner) return cloudTtsVoices[0];
-  const preferred = loadAiSpeechPreferences(owner);
-  return cloudTtsVoices.find(voice => voice.id === preferred.voiceId && voice.language === preferred.language) ?? cloudTtsVoices[0];
-}
-function cloudSpeechFragmentId(): string {
-  if (currentBook?.format === "pdf") return `pdf-${Math.max(1, pdfPosition.page)}-0-0`;
-  return `epub-page-${Math.max(0, rendition?.location?.start?.index ?? 0)}`;
-}
-function aiSpeechError(error: unknown): string {
-  const code = error instanceof Error ? error.message : String(error);
-  if (code.includes("subscription_required")) return t("aiSpeechSubscriberOnly");
-  if (code.includes("ai_speech_quota")) return t("aiSpeechQuotaExhausted");
-  if (code.includes("global_budget")) return t("aiSpeechBudgetReached");
-  if (code.includes("rate_limited") || code.includes("generation_limit")) return t("aiSpeechRateLimited");
-  if (!connectivity.usable) return t("aiSpeechOfflineFallback");
-  return t("aiSpeechGenerationError");
-}
-
-function renderCloudTtsSettings(): void {
-  const root = document.querySelector<HTMLElement>("#tts-cloud-settings");
-  if (!root) return;
-  const status = $<HTMLElement>("#tts-cloud-service-status");
-  const usage = $<HTMLElement>("#tts-cloud-usage");
-  const field = $<HTMLElement>("#tts-cloud-voice-field");
-  const select = $<HTMLSelectElement>("#tts-cloud-preferred-voice");
-  const number = (value: number): string => new Intl.NumberFormat(language).format(value);
-  usage.hidden = !cloudTtsUsage;
-  if (cloudTtsUsage) {
-    $("#tts-cloud-included").textContent = number(cloudTtsUsage.includedCharacters);
-    $("#tts-cloud-used").textContent = number(cloudTtsUsage.usedCharacters);
-    $("#tts-cloud-remaining").textContent = number(cloudTtsUsage.remainingCharacters);
-    $("#tts-cloud-reset").textContent = new Date(cloudTtsUsage.resetsAt).toLocaleDateString(language);
-  }
-  select.replaceChildren(...cloudTtsVoices.map(voice => new Option(`${localeName(voice.language)} · ${voice.name}`, cloudVoiceValue(voice))));
-  const preferred = preferredCloudVoice();
-  if (preferred) select.value = cloudVoiceValue(preferred);
-  field.hidden = !cloudTtsVoices.length;
-  status.dataset.available = String(Boolean(cloudTtsUsage?.serviceAvailable && cloudTtsVoices.length));
-  status.textContent = auth.state.status !== "authenticated" ? t("aiSpeechSignIn")
-    : !connectivity.usable ? t("aiSpeechOfflineFallback")
-    : cloudTtsUsage?.plan !== "premium" ? t("aiSpeechSubscriberOnly")
-    : cloudTtsUsage.budgetPaused || !cloudTtsUsage.serviceAvailable ? t("aiSpeechServicePaused")
-    : t("aiSpeechServiceReady");
-  root.setAttribute("aria-busy", "false");
-}
-
-async function refreshCloudTtsSettings(): Promise<void> {
-  const sequence = ++cloudTtsRefreshSequence;
-  const owner = auth.state.ownerId;
-  const root = document.querySelector<HTMLElement>("#tts-cloud-settings");
-  if (root) root.setAttribute("aria-busy", "true");
-  cloudTtsUsage = undefined; cloudTtsVoices = [];
-  if (!owner || auth.state.status !== "authenticated" || !connectivity.usable) {
-    renderCloudTtsSettings(); renderReaderVoiceOptions(); return;
-  }
-  try {
-    const usage = await aiSpeech.usage();
-    if (sequence !== cloudTtsRefreshSequence || auth.state.ownerId !== owner) return;
-    cloudTtsUsage = usage;
-    if (usage.plan === "premium") {
-      const result = await aiSpeech.voices();
-      if (sequence !== cloudTtsRefreshSequence || auth.state.ownerId !== owner) return;
-      cloudTtsVoices = result.voices;
-    }
-  } catch (error) {
-    if (sequence === cloudTtsRefreshSequence) console.warn("Cloud TTS discovery failed", error);
-  }
-  if (sequence !== cloudTtsRefreshSequence) return;
-  renderCloudTtsSettings();
-  void refreshReaderTtsAccess();
 }
 
 function saveCurrentBookTts(): void {
@@ -3246,12 +3379,34 @@ function currentTtsSource(): SpeechSource {
 
 function currentTtsText(): string { return currentTtsSource().text; }
 
+function splitTtsText(value: string, preferredCharacters: number, maximumCharacters: number): string[] {
+  const text = value.replace(/\s+/gu, " ").trim();
+  const maximum = Math.max(1, Math.floor(maximumCharacters));
+  const preferred = Math.max(1, Math.min(maximum, Math.floor(preferredCharacters)));
+  if (!text) return [];
+  const chunks: string[] = [];
+  let remaining = text;
+  while (remaining.length > maximum) {
+    const candidate = remaining.slice(0, preferred + 1);
+    let boundary = 0;
+    for (const match of candidate.matchAll(/[.!?…]+(?:["'”’»)}\]]+)?(?=\s|$)/gu))
+      boundary = (match.index ?? 0) + match[0].length;
+    if (boundary < preferred / 2) boundary = remaining.lastIndexOf(" ", maximum);
+    if (boundary < 1) boundary = maximum;
+    const chunk = remaining.slice(0, boundary).trim();
+    if (chunk) chunks.push(chunk);
+    remaining = remaining.slice(boundary).trimStart();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
 function speechChunks(text: string): string[] {
-  return splitSpeechText(text, 650, 700);
+  return splitTtsText(text, 650, 700);
 }
 
 function nativeSpeechChunks(text: string): string[] {
-  return splitSpeechText(text, 220, 280);
+  return splitTtsText(text, 220, 280);
 }
 
 function updateTtsPlayer(text = currentTtsText()): void {
@@ -3273,13 +3428,12 @@ function updateTtsPlayer(text = currentTtsText()): void {
   $("#tts-passage").textContent = text ? `${text.slice(0, 165)}${text.length > 165 ? "…" : ""}` : t("noSelectableText");
   const systemVoice = activeSystemVoice();
   const catalogVoice = activeCatalogVoice();
-  const cloudVoice = activeCloudVoice();
-  $("#tts-active-voice").textContent = t("ttsVoiceActive", { voice: cloudVoice?.name ?? catalogVoice?.name ?? (systemVoice ? ttsVoiceLabel(systemVoice) : t("ttsDefaultVoice")) });
+  $("#tts-active-voice").textContent = t("ttsVoiceActive", { voice: catalogVoice?.name ?? (systemVoice ? ttsVoiceLabel(systemVoice) : t("ttsDefaultVoice")) });
   $<HTMLInputElement>("#tts-rate-reader").value = String(bookTtsPreferences.rate);
   $<HTMLOutputElement>("#tts-rate-reader-value").textContent = formatTtsRate(bookTtsPreferences.rate);
   const pitch = $<HTMLInputElement>("#tts-pitch-reader");
   pitch.value = String(bookTtsPreferences.pitch);
-  pitch.disabled = Boolean(cloudVoice) || !ttsEngines[ttsPreferences.engine].capabilities.pitch;
+  pitch.disabled = !ttsEngines[ttsPreferences.engine].capabilities.pitch;
   $<HTMLOutputElement>("#tts-pitch-reader-value").textContent = formatTtsRate(bookTtsPreferences.pitch);
   $("#tts-pitch-help").textContent = pitch.disabled ? t("ttsPitchUnavailable") : "";
   renderReaderVoiceOptions();
@@ -3298,6 +3452,7 @@ function cancelTtsWork(): number {
 }
 
 function stopTts(update = true): void {
+  if (ttsState !== "idle") logTtsDiagnostic("playback_stopped", ttsPreferences.engine);
   cancelTtsWork();
   clearSpeechHighlight();
   ttsState = "idle"; ttsChunks = []; ttsChunkIndex = 0; ttsSource = undefined; ttsChunkOffsets = [];
@@ -3330,6 +3485,11 @@ function highlightTtsWord(index: number, characterIndex: number, characterLength
   highlightTtsInterval(chunk.start + wordStart, Math.min(chunk.end, chunk.start + Math.max(wordStart + 1, wordEnd)));
 }
 
+function ttsDiagnosticCode(error: unknown): string {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return message.match(/\b[A-Z][A-Z0-9_]{3,}\b/)?.[0] ?? (error instanceof Error ? error.name : "provider_error");
+}
+
 async function advanceTtsPage(sequence: number): Promise<void> {
   if (sequence !== ttsSequence || view !== "reader" || $<HTMLButtonElement>("#next-button").disabled) { stopTts(); return; }
   const before = ttsPageKey();
@@ -3346,14 +3506,16 @@ function speakTtsChunk(sequence: number): void {
   const voice = activeSystemVoice();
   if (usesNativeSystemTts()) {
     highlightTtsChunk();
-    void nativeSpeak({ text, voiceUri: voice?.voiceURI ?? "", language: voice?.lang ?? ttsLanguage(), rate: bookTtsPreferences.rate, pitch: bookTtsPreferences.pitch })
+    void nativeSpeak({ text, voiceUri: voice?.voiceURI ?? "", language: voice?.lang ?? ttsLanguage(), rate: bookTtsPreferences.rate, pitch: bookTtsPreferences.pitch, volume: ttsPreferences.volume })
       .then(status => {
         if (sequence !== ttsSequence || status !== "done") return;
         ttsChunkIndex += 1;
         speakTtsChunk(sequence);
       })
       .catch(error => {
+        logTtsDiagnostic("playback_error", "system", ttsDiagnosticCode(error));
         console.error("Native TTS playback failed", error);
+        if (currentBook?.format === "pdf") console.warn("PDF TTS provider failure", { provider: "android-native", code: ttsDiagnosticCode(error), page: pdfPosition.page });
         if (sequence === ttsSequence) { stopTts(); showToast(t("speechUnavailable")); }
       });
     return;
@@ -3364,6 +3526,8 @@ function speakTtsChunk(sequence: number): void {
   speech.lang = voice?.lang ?? ttsLanguage();
   speech.rate = bookTtsPreferences.rate;
   speech.pitch = bookTtsPreferences.pitch;
+  speech.volume = ttsPreferences.volume;
+  currentSpeechUtterance = speech;
   speech.onboundary = event => {
     if (sequence !== ttsSequence || (ttsState as string) === "idle") return;
     const chunk = ttsChunkOffsets[ttsChunkIndex];
@@ -3371,11 +3535,17 @@ function speakTtsChunk(sequence: number): void {
     highlightTtsWord(ttsChunkIndex, event.charIndex, event.charLength);
   };
   speech.onend = () => {
+    if (currentSpeechUtterance === speech) currentSpeechUtterance = undefined;
     if (sequence !== ttsSequence) return;
     ttsChunkIndex += 1;
     speakTtsChunk(sequence);
   };
-  speech.onerror = () => { if (sequence === ttsSequence) stopTts(); };
+  speech.onerror = event => {
+    if (currentSpeechUtterance === speech) currentSpeechUtterance = undefined;
+    logTtsDiagnostic("playback_error", "system", event.error || "speech_error");
+    if (currentBook?.format === "pdf") console.warn("PDF TTS provider failure", { provider: "web-speech", code: event.error || "speech_error", page: pdfPosition.page });
+    if (sequence === ttsSequence) stopTts();
+  };
   window.speechSynthesis.speak(speech);
 }
 
@@ -3429,14 +3599,18 @@ async function playLocalChunk(sequence: number): Promise<void> {
       },
       error: () => {
         if (sequence !== ttsSequence) return;
+        logTtsDiagnostic("playback_error", ttsPreferences.engine, "audio_decode_failed");
         stopTts();
         $<HTMLButtonElement>("#tts-system-fallback").hidden = false;
         showToast(t("ttsInitializeFailed"));
       },
       progress: ratio => highlightTtsWord(ttsChunkIndex, Math.floor(text.length * ratio)),
     }, ttsState === "playing");
+    if (ttsState === "playing") logTtsDiagnostic("playback_started", ttsPreferences.engine);
   } catch (error) {
     if (sequence !== ttsSequence) return;
+    logTtsDiagnostic("synthesis_failed", ttsPreferences.engine, ttsDiagnosticCode(error));
+    logTtsDiagnostic("playback_error", ttsPreferences.engine, ttsDiagnosticCode(error));
     console.error("Local neural TTS failed", error);
     stopTts();
     $<HTMLButtonElement>("#tts-system-fallback").hidden = false;
@@ -3444,72 +3618,33 @@ async function playLocalChunk(sequence: number): Promise<void> {
   }
 }
 
-async function playCloudChunk(sequence: number): Promise<void> {
-  if (sequence !== ttsSequence || ttsState === "idle") return;
-  const text = ttsChunks[ttsChunkIndex];
-  if (!text) { void advanceTtsPage(sequence); return; }
-  const voice = activeCloudVoice();
-  if (!voice || !currentBook?.cloudId) {
-    stopTts();
-    showToast(currentBook?.cloudId ? t("aiSpeechGenerationError") : t("aiSpeechNeedsCloudBook"));
-    return;
-  }
-  highlightTtsWord(ttsChunkIndex, 0);
-  const panel = $<HTMLElement>("#speech-panel");
-  panel.setAttribute("aria-busy", "true");
-  $<HTMLOutputElement>("#tts-player-status").textContent = t("aiSpeechGenerating");
-  try {
-    const result = await aiSpeech.synthesize({
-      bookId: currentBook.cloudId,
-      fragmentId: cloudSpeechFragmentId(),
-      text,
-      voiceId: voice.id,
-      language: voice.language,
-      rate: bookTtsPreferences.rate,
-    });
-    if (sequence !== ttsSequence || (ttsState as string) === "idle") return;
-    panel.removeAttribute("aria-busy");
-    $<HTMLOutputElement>("#tts-player-status").textContent = t(result.cached ? "aiSpeechCached" : "ttsPlayerReading");
-    await localTtsPlayer.loadUrl(result.audioUrl, {
-      ended: () => {
-        if (sequence !== ttsSequence || ttsState === "idle") return;
-        ttsChunkIndex += 1;
-        void playCloudChunk(sequence);
-      },
-      error: () => {
-        if (sequence !== ttsSequence) return;
-        stopTts();
-        $<HTMLButtonElement>("#tts-system-fallback").hidden = false;
-        showToast(t("aiSpeechGenerationError"));
-      },
-      progress: ratio => highlightTtsWord(ttsChunkIndex, Math.floor(text.length * ratio)),
-    }, ttsState === "playing");
-  } catch (error) {
-    if (sequence !== ttsSequence) return;
-    console.error("Cloud TTS failed", error);
-    stopTts();
-    $<HTMLButtonElement>("#tts-system-fallback").hidden = false;
-    showToast(aiSpeechError(error));
-    void refreshCloudTtsSettings();
-  }
-}
-
 function startTtsPage(): void {
-  const cloudVoice = activeCloudVoice();
-  if (!cloudVoice && !engineAvailable(ttsPreferences.engine)) { showToast(t("speechUnavailable")); return; }
-  if (!cloudVoice && ttsPreferences.engine !== "system" && !activeCatalogVoice()) { showToast(t("ttsVoiceRequired")); return; }
-  if (cloudVoice && !currentBook?.cloudId) { showToast(t("aiSpeechNeedsCloudBook")); return; }
-  if (cloudVoice && !connectivity.usable) { showToast(t("aiSpeechOfflineFallback")); return; }
+  if (!engineAvailable(ttsPreferences.engine)) { showToast(t("speechUnavailable")); return; }
+  if (ttsPreferences.engine !== "system" && !activeCatalogVoice()) { showToast(t("ttsVoiceRequired")); return; }
   const source = currentTtsSource();
   const text = source.text;
+  if (currentBook?.format === "pdf") {
+    const textLayer = readerContent.querySelector<HTMLElement>(".pdf-text-layer");
+    console.info("PDF TTS source inspected", {
+      mode: pdfTextView ? "reflow" : "original",
+      page: pdfPosition.page,
+      engine: ttsPreferences.engine,
+      provider: usesNativeSystemTts() ? "android-native" : ttsPreferences.engine === "system" ? "web-speech" : "local-audio",
+      characters: text.length,
+      sourceSegments: source.segments.length,
+      extractedBlocks: pdfTextCache.get(pdfPosition.page)?.length ?? 0,
+      textLayerNodes: textLayer?.querySelectorAll("span").length ?? 0,
+      result: text ? "available" : "empty",
+    });
+  }
   if (!text) { showToast(t("noSelectableText")); stopTts(); return; }
   const sequence = ++ttsSequence;
   ttsSource = source;
-  ttsChunks = !cloudVoice && ttsPreferences.engine === "system" && usesNativeSystemTts() ? nativeSpeechChunks(text) : speechChunks(text);
+  ttsChunks = ttsPreferences.engine === "system" && usesNativeSystemTts() ? nativeSpeechChunks(text) : speechChunks(text);
   ttsChunkOffsets = locateSpeechChunks(text, ttsChunks);
   ttsChunkIndex = 0; ttsState = "playing";
+  logTtsDiagnostic("playback_started", ttsPreferences.engine);
   updateTtsPlayer(text);
-  if (cloudVoice) { void playCloudChunk(sequence); return; }
   if (ttsPreferences.engine !== "system") { void playLocalChunk(sequence); return; }
   if (usesNativeSystemTts()) {
     void nativeStop().catch(() => undefined).then(() => {
@@ -3526,27 +3661,27 @@ function restartCurrentTtsChunk(): void {
   const sequence = cancelTtsWork();
   ttsState = "playing";
   updateTtsPlayer();
-  if (activeCloudVoice()) void playCloudChunk(sequence);
-  else if (ttsPreferences.engine === "system") speakTtsChunk(sequence);
+  if (ttsPreferences.engine === "system") speakTtsChunk(sequence);
   else void playLocalChunk(sequence);
 }
 
 async function toggleTtsPlayback(): Promise<void> {
-  const cloudVoice = activeCloudVoice();
-  if (!cloudVoice && !engineAvailable(ttsPreferences.engine)) { showToast(t("speechUnavailable")); return; }
+  if (!engineAvailable(ttsPreferences.engine)) { showToast(t("speechUnavailable")); return; }
   if (ttsState === "playing") {
     try {
-      if (cloudVoice || ttsPreferences.engine !== "system") localTtsPlayer.pause();
+      if (ttsPreferences.engine !== "system") localTtsPlayer.pause();
       else if (usesNativeSystemTts()) await nativePause(); else window.speechSynthesis.pause();
+      logTtsDiagnostic("playback_paused", ttsPreferences.engine);
       ttsState = "paused"; updateTtsPlayer();
     } catch (error) { console.error("TTS pause failed", error); showToast(t("speechUnavailable")); }
     return;
   }
   if (ttsState === "paused") {
     try {
-      if (cloudVoice || ttsPreferences.engine !== "system") {
-        if (localTtsPlayer.loaded) await localTtsPlayer.resume(); else if (cloudVoice) void playCloudChunk(ttsSequence); else void playLocalChunk(ttsSequence);
+      if (ttsPreferences.engine !== "system") {
+        if (localTtsPlayer.loaded) await localTtsPlayer.resume(); else void playLocalChunk(ttsSequence);
       } else if (usesNativeSystemTts()) await nativeResume(); else window.speechSynthesis.resume();
+      logTtsDiagnostic("playback_resumed", ttsPreferences.engine);
       ttsState = "playing"; updateTtsPlayer();
     } catch (error) { console.error("TTS resume failed", error); showToast(t("speechUnavailable")); }
     return;
@@ -3563,8 +3698,7 @@ async function navigateTts(direction: -1 | 1): Promise<void> {
       ttsChunkIndex = target;
       ttsState = "playing";
       updateTtsPlayer();
-      if (activeCloudVoice()) await playCloudChunk(sequence);
-      else if (ttsPreferences.engine === "system") speakTtsChunk(sequence); else await playLocalChunk(sequence);
+      if (ttsPreferences.engine === "system") speakTtsChunk(sequence); else await playLocalChunk(sequence);
       return;
     }
   }
@@ -3590,10 +3724,6 @@ function renderReaderVoiceOptions(): void {
     for (const voice of installedCatalogVoices(ttsPreferences.engine)) select.add(new Option(`${localeName(voice.locale)} · ${voice.name}`, voice.id));
     select.value = activeCatalogVoice()?.id ?? "";
   }
-  const preferred = preferredCloudVoice();
-  const orderedCloudVoices = preferred ? [preferred, ...cloudTtsVoices.filter(voice => voice !== preferred)] : cloudTtsVoices;
-  for (const voice of orderedCloudVoices) select.add(new Option(`${localeName(voice.language)} · ${voice.name}`, cloudVoiceValue(voice)));
-  if (activeCloudVoice()) select.value = bookTtsPreferences.voiceId;
   if (!select.options.length) select.add(new Option(t("ttsNoVoices"), ""));
   select.disabled = select.options.length === 1 && !select.options[0].value;
 }
@@ -3603,14 +3733,40 @@ function engineHelp(engine: TtsEngineId): string {
 }
 
 function renderTtsEngineControls(): void {
-  document.querySelectorAll<HTMLButtonElement>("[data-tts-engine]").forEach(button => {
-    const engine = button.dataset.ttsEngine as TtsEngineId;
-    const selected = engine === ttsPreferences.engine;
-    button.setAttribute("aria-checked", String(selected));
-    button.disabled = !engineAvailable(engine);
-  });
-  $<HTMLButtonElement>("#tts-import-voice").disabled = !ttsRuntime.available;
-  $("#tts-engine-help").textContent = engineHelp(ttsPreferences.engine);
+  const root = $("#tts-engine-manager");
+  root.replaceChildren();
+  const engines: TtsEngineId[] = isAndroid ? ["system"] : ["system", "piper", "kokoro"];
+  for (const engine of engines) {
+    const supported = engine === "system" ? ttsAvailable() : ttsRuntime.available && (engine === "piper" ? ttsRuntime.supportsPiper : ttsRuntime.supportsKokoro);
+    const selected = ttsPreferences.engine === engine;
+    const card = document.createElement("button"); card.type = "button";
+    card.className = `tts-engine-card${selected ? " is-active" : ""}`;
+    card.dataset.ttsEngine = engine; card.dataset.engine = engine;
+    card.disabled = !supported; card.setAttribute("aria-pressed", String(selected));
+    const icon = document.createElement("span"); icon.className = "tts-engine-icon"; icon.setAttribute("aria-hidden", "true");
+    icon.innerHTML = svg(engine === "system" ? "pageGrid" : engine === "piper" ? "speech" : "brightness", 29);
+    const copy = document.createElement("span"); copy.className = "tts-engine-copy";
+    const title = document.createElement("strong"); title.textContent = t(engine === "system" ? "ttsEngineSystem" : engine === "piper" ? "ttsEnginePiper" : "ttsEngineKokoro");
+    const description = document.createElement("span"); description.textContent = engineHelp(engine);
+    const meta = document.createElement("small");
+    if (!supported) meta.textContent = t("ttsUnavailableDevice");
+    else if (engine === "system") meta.textContent = t("ttsEngineReady");
+    else {
+      const voices = knownVoices.filter(voice => voice.engine === engine);
+      const packageIds = [...new Set(voices.map(voice => voice.packageId))];
+      const packages = packageIds.map(id => ttsPackages.find(pkg => pkg.id === id)).filter((pkg): pkg is typeof ttsPackages[number] => Boolean(pkg));
+      const estimates = packages.map(pkg => (ttsRuntime.runtimeInstalled ? 0 : ttsRuntime.runtimeDownloadBytes) + pkg.size).sort((left, right) => left - right);
+      const count = voices.length;
+      const countText = t(count === 1 ? "ttsVoiceCountOne" : "ttsVoiceCountMany", { count });
+      const sizeText = estimates.length < 2 ? formatModelBytes(estimates[0] ?? 0, language) : `${formatModelBytes(estimates[0], language)}–${formatModelBytes(estimates.at(-1) ?? 0, language)}`;
+      const installed = packages.some(pkg => ttsInstalled.some(item => item.packageId === pkg.id && item.installed));
+      meta.textContent = installed && engineAvailable(engine) ? t("ttsEngineReady") : `${countText} · ${t("ttsDownloadSize", { size: sizeText })}`;
+    }
+    copy.append(title, description, meta);
+    const check = document.createElement("span"); check.className = "tts-engine-check"; check.setAttribute("aria-hidden", "true"); check.innerHTML = svg("check", 14);
+    card.append(icon, copy, check); root.append(card);
+  }
+  $<HTMLButtonElement>("#tts-import-voice").disabled = !ttsRuntime.available || !ttsRuntime.runtimeInstalled;
 }
 
 type CatalogRow = { id: string; engine: TtsEngineId; name: string; locale: string; region: string; installed: boolean; corrupt: boolean; compatible: boolean; imported: boolean; packageId?: string; size: number; modelVersion?: string };
@@ -3620,9 +3776,11 @@ function catalogRows(): CatalogRow[] {
   const system = ttsVoices.map(voice => ({ id: voice.voiceURI, engine: "system" as const, name: voice.name, locale: voice.lang, region: voice.lang.split("-")[1] ?? "", installed: true, corrupt: false, compatible: true, imported: false, size: 0 }));
   const local = [...knownVoices, ...ttsImportedVoices].map(voice => {
     const state = packages.get(voice.packageId);
-    return { id: voice.id, engine: voice.engine, name: voice.name, locale: voice.locale, region: voice.region, installed: Boolean(state?.installed), corrupt: Boolean(state?.corrupt), compatible: engineAvailable(voice.engine), imported: Boolean(voice.imported), packageId: voice.packageId, size: voice.storageBytes ?? state?.bytes ?? 0, modelVersion: voice.modelVersion };
+    const compatible = ttsRuntime.available && (voice.engine === "piper" ? ttsRuntime.supportsPiper : ttsRuntime.supportsKokoro);
+    const packageSize = ttsPackages.find(pkg => pkg.id === voice.packageId)?.size ?? 0;
+    return { id: voice.id, engine: voice.engine, name: voice.name, locale: voice.locale, region: voice.region, installed: Boolean(state?.installed), corrupt: Boolean(state?.corrupt), compatible, imported: Boolean(voice.imported), packageId: voice.packageId, size: voice.storageBytes ?? state?.bytes ?? packageSize, modelVersion: voice.modelVersion };
   });
-  return [...system, ...local].filter(row => row.installed || row.corrupt);
+  return isAndroid || !ttsRuntime.available ? system : [...system, ...local];
 }
 
 function updateCatalogFilters(rows: CatalogRow[]): void {
@@ -3640,7 +3798,13 @@ function filteredCatalogRows(rows: CatalogRow[]): CatalogRow[] {
   const languageFilter = $<HTMLSelectElement>("#tts-language-filter").value || "all";
   const regionFilter = $<HTMLSelectElement>("#tts-region-filter").value || "all";
   const engineFilter = $<HTMLSelectElement>("#tts-engine-filter").value || "all";
-  return rows.filter(row => (languageFilter === "all" || row.locale.startsWith(languageFilter)) && (regionFilter === "all" || row.region === regionFilter) && (engineFilter === "all" || row.engine === engineFilter));
+  const query = $<HTMLInputElement>("#tts-voice-search").value.trim().toLocaleLowerCase(language);
+  const normalizedQuery = query.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return rows.filter(row => {
+    const engineName = t(row.engine === "system" ? "ttsEngineSystem" : row.engine === "piper" ? "ttsEnginePiper" : "ttsEngineKokoro");
+    const searchable = `${row.name} ${row.locale} ${localeName(row.locale)} ${row.region} ${engineName}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase(language);
+    return (languageFilter === "all" || row.locale.startsWith(languageFilter)) && (regionFilter === "all" || row.region === regionFilter) && (engineFilter === "all" || row.engine === engineFilter) && (!normalizedQuery || searchable.includes(normalizedQuery));
+  });
 }
 
 function renderVoiceRows(root: HTMLElement, rows: CatalogRow[]): void {
@@ -3652,33 +3816,61 @@ function renderVoiceRows(root: HTMLElement, rows: CatalogRow[]): void {
     group.textContent = engine === "system" ? t("ttsEngineSystem") : engine === "piper" ? "Piper" : "Kokoro";
     root.append(group);
     for (const row of engineRows) {
-      const article = document.createElement("article"); article.className = "tts-voice-entry"; article.dataset.engine = row.engine;
+      const packageProgress = row.packageId ? ttsDownloads.get(row.packageId) : undefined;
+      const activeProgress = packageProgress && !("error" in packageProgress) ? packageProgress : undefined;
+      const activeDownload = [...ttsDownloads.values()].find(item => !("error" in item));
+      const isSelected = ttsPreferences.voices[row.engine] === row.id;
+      const isDefault = isSelected
+        || row.engine === "system" && !ttsPreferences.voices.system && Boolean(ttsVoices.find(voice => voice.voiceURI === row.id)?.default);
+      const article = document.createElement("article"); article.className = `tts-voice-entry${isDefault ? " is-default" : ""}`; article.dataset.engine = row.engine;
+      const preview = document.createElement("button"); preview.type = "button"; preview.className = "tts-voice-preview"; preview.dataset.ttsAction = "preview"; preview.dataset.voiceId = row.id; preview.dataset.engine = row.engine;
+      preview.disabled = !row.installed || !row.compatible; preview.setAttribute("aria-label", t("ttsPreviewNamedVoice", { voice: row.name })); preview.title = t("ttsPreview"); preview.innerHTML = svg("play", 16);
       const title = document.createElement("div"); title.className = "tts-voice-identity";
       const heading = document.createElement("h4"); heading.textContent = row.name;
-      const meta = document.createElement("p"); meta.textContent = `${localeName(row.locale)} · ${row.region} · ${group.textContent}`;
+      const meta = document.createElement("p"); meta.textContent = `${localeName(row.locale)} · ${group.textContent}`;
       title.append(heading, meta);
       const details = document.createElement("div"); details.className = "tts-voice-details";
       const status = document.createElement("span"); status.className = `tts-voice-state ${row.installed ? "is-installed" : ""}`;
-      status.textContent = row.corrupt ? t("ttsModelCorrupt") : row.installed ? t(row.imported ? "ttsImported" : "ttsInstalled") : t("ttsUnavailableDevice");
+      if (packageProgress && "error" in packageProgress) status.textContent = packageProgress.error;
+      else if (activeProgress?.stage === "downloading") status.textContent = t("ttsDownloading", { received: formatModelBytes(activeProgress.receivedBytes, language), total: formatModelBytes(activeProgress.totalBytes, language) });
+      else if (activeProgress?.stage === "installing") status.textContent = t("ttsInstalling");
+      else if (row.corrupt) status.textContent = t("ttsModelCorrupt");
+      else if (row.installed && row.engine !== "system" && !ttsRuntime.runtimeInstalled) status.textContent = t("ttsRuntimeMissing");
+      else status.textContent = row.installed ? t(row.imported ? "ttsImported" : "ttsInstalled") : row.engine === "system" ? t("ttsUnavailableDevice") : row.compatible ? t("ttsNotInstalled") : t("ttsUnavailableDevice");
       const size = document.createElement("small");
       size.textContent = row.engine === "system" ? t("ttsSystemManaged") : [formatModelBytes(row.size, language), row.modelVersion].filter(Boolean).join(" · ");
       details.append(status, size);
       const actions = document.createElement("div"); actions.className = "tts-voice-actions";
-      const preview = document.createElement("button"); preview.type = "button"; preview.className = "text-link"; preview.dataset.ttsAction = "preview"; preview.dataset.voiceId = row.id; preview.dataset.engine = row.engine; preview.disabled = !row.installed || !row.compatible; preview.textContent = t("ttsPreview"); actions.append(preview);
-      const isDefault = ttsPreferences.voices[row.engine] === row.id;
-      const choose = document.createElement("button"); choose.type = "button"; choose.className = "text-link"; choose.dataset.ttsAction = "default"; choose.dataset.voiceId = row.id; choose.dataset.engine = row.engine; choose.disabled = !row.installed || !row.compatible || isDefault; choose.textContent = t(isDefault ? "ttsDefault" : "ttsSetDefault"); actions.append(choose);
-      if (row.imported) { const remove = document.createElement("button"); remove.type = "button"; remove.className = "text-link is-danger"; remove.dataset.ttsAction = "remove"; remove.dataset.voiceId = row.id; remove.textContent = t("ttsRemove"); actions.append(remove); }
-      article.append(title, details, actions); root.append(article);
+      if (row.engine !== "system" && !row.imported && row.packageId) {
+        const action = document.createElement("button"); action.type = "button"; action.className = `text-link${row.corrupt ? " is-danger" : ""}`; action.dataset.packageId = row.packageId;
+        const packageState = ttsInstalled.find(item => item.packageId === row.packageId);
+        const canRemove = Boolean(row.corrupt || packageState?.installed && ttsRuntime.runtimeInstalled);
+        action.dataset.ttsAction = activeProgress?.packageId === row.packageId ? "cancel-package-download" : canRemove ? "remove-package" : "install-package";
+        action.textContent = activeProgress?.packageId === row.packageId ? activeProgress.stage === "installing" ? t("ttsInstalling") : t("ttsCancelDownload") : canRemove ? t("ttsUninstall") : t("ttsInstall");
+        action.disabled = !row.compatible || activeProgress?.stage === "installing" || Boolean(activeDownload && activeDownload.packageId !== row.packageId);
+        actions.append(action);
+        if (activeProgress?.stage === "downloading") {
+          const progress = document.createElement("progress"); progress.className = "tts-download-progress"; progress.max = activeProgress.totalBytes; progress.value = activeProgress.receivedBytes;
+          progress.setAttribute("aria-label", t("ttsDownloading", { received: formatModelBytes(activeProgress.receivedBytes, language), total: formatModelBytes(activeProgress.totalBytes, language) })); actions.append(progress);
+        }
+      } else if (row.installed) {
+        const selected = document.createElement("button"); selected.type = "button"; selected.className = "tts-voice-select"; selected.dataset.ttsAction = "default"; selected.dataset.voiceId = row.id; selected.dataset.engine = row.engine;
+        selected.disabled = !row.compatible || isSelected; selected.setAttribute("aria-pressed", String(isDefault)); selected.setAttribute("aria-label", t(isDefault ? "ttsDefault" : "ttsSetDefault")); selected.title = t(isDefault ? "ttsDefault" : "ttsSetDefault"); selected.innerHTML = svg("check", 15); actions.append(selected);
+        if (row.imported) { const remove = document.createElement("button"); remove.type = "button"; remove.className = "text-link is-danger"; remove.dataset.ttsAction = "remove"; remove.dataset.voiceId = row.id; remove.textContent = t("ttsRemove"); actions.append(remove); }
+      }
+      article.append(preview, title, details, actions); root.append(article);
     }
   }
-  if (!rows.length) { const empty = document.createElement("p"); empty.className = "tts-catalog-empty"; empty.textContent = t("ttsNoInstalledVoices"); root.append(empty); }
+  if (!rows.length) { const empty = document.createElement("p"); empty.className = "tts-catalog-empty"; empty.textContent = t("ttsNoVoiceMatches"); root.append(empty); }
 }
 
 function renderTtsCatalog(resetFilters = false): void {
+  const scroll = $("#tts-voice-scroll"); const scrollTop = scroll.scrollTop;
   const rows = catalogRows();
   if (resetFilters) updateCatalogFilters(rows);
   const visible = filteredCatalogRows(rows);
   renderVoiceRows($("#tts-voice-library"), visible);
+  scroll.scrollTop = scrollTop;
   renderTtsEngineControls(); renderReaderVoiceOptions();
 }
 
@@ -3692,6 +3884,9 @@ async function refreshTtsVoices(announce = true): Promise<void> {
       installedPackages(), runtimeStatus(), importedVoices(),
     ]);
     ttsVoices = voices; ttsInstalled = installed; ttsRuntime = runtime; ttsImportedVoices = imported;
+    if (runtime.available && !runtime.runtimeInstalled && ttsPreferences.engine !== "system") {
+      ttsPreferences = saveTtsPreferences({ ...ttsPreferences, engine: "system" });
+    }
     renderTtsCatalog(true);
     $("#tts-voice-status").textContent = !runtime.available && supportsLocalNeuralTts() ? t("ttsRuntimeUnavailable") : "";
   } catch (error) {
@@ -3709,6 +3904,10 @@ $("#tts-refresh-voices").addEventListener("click", () => void refreshTtsVoices()
 const ttsRateInput = $<HTMLInputElement>("#tts-rate-reader");
 ttsRateInput.addEventListener("input", () => setTtsRate(Number(ttsRateInput.value), false));
 ttsRateInput.addEventListener("change", () => setTtsRate(Number(ttsRateInput.value), true));
+const ttsDefaultRateInput = $<HTMLInputElement>("#tts-default-rate");
+ttsDefaultRateInput.addEventListener("input", () => setTtsDefaultRate(Number(ttsDefaultRateInput.value)));
+const ttsVolumeInput = $<HTMLInputElement>("#tts-volume");
+ttsVolumeInput.addEventListener("input", () => setTtsVolume(Number(ttsVolumeInput.value)));
 const ttsPitchInput = $<HTMLInputElement>("#tts-pitch-reader");
 ttsPitchInput.addEventListener("input", () => {
   bookTtsPreferences = { ...bookTtsPreferences, pitch: Number(ttsPitchInput.value) }; saveCurrentBookTts(); updateTtsPlayer();
@@ -3817,17 +4016,29 @@ ttsImportForm.addEventListener("submit", event => {
   });
 });
 
-document.querySelectorAll<HTMLButtonElement>("[data-tts-engine]").forEach(button => button.addEventListener("click", () => {
+$("#tts-engine-manager").addEventListener("click", event => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("button[data-tts-engine]");
+  if (!button || button.disabled) return;
   const engine = button.dataset.ttsEngine as TtsEngineId;
-  if (!engineAvailable(engine)) return;
+  if (!engineAvailable(engine)) {
+    if (engine !== "system") {
+      $<HTMLInputElement>("#tts-voice-search").value = "";
+      $<HTMLSelectElement>("#tts-engine-filter").value = engine;
+      renderTtsCatalog();
+      const scroll = $<HTMLElement>("#tts-voice-scroll"); scroll.scrollTop = 0; scroll.focus({ preventScroll: true });
+    }
+    return;
+  }
   stopTts(false); ttsPreferences = saveTtsPreferences({ ...ttsPreferences, engine });
-  if (isCloudVoiceValue()) {
-    bookTtsPreferences = { ...bookTtsPreferences, voiceId: engine === "system" ? "" : ttsPreferences.voices[engine] };
+  logTtsDiagnostic("engine_selected", engine);
+  if (bookTtsPreferences.voiceId.startsWith("cloud:")) {
+    bookTtsPreferences = { ...bookTtsPreferences, voiceId: "" };
     saveCurrentBookTts();
   }
   renderTtsCatalog(); updateTtsPlayer();
-}));
+});
 for (const id of ["#tts-language-filter", "#tts-region-filter", "#tts-engine-filter"]) $(id).addEventListener("change", () => renderTtsCatalog());
+$("#tts-voice-search").addEventListener("input", () => { renderTtsCatalog(); $("#tts-voice-scroll").scrollTop = 0; });
 async function previewInstalledVoice(engine: TtsEngineId, voiceId: string): Promise<void> {
   ttsPreviewPlayer.stop();
   if (usesNativeSystemTts()) await nativeStop().catch(() => undefined);
@@ -3837,31 +4048,83 @@ async function previewInstalledVoice(engine: TtsEngineId, voiceId: string): Prom
     const voice = ttsVoices.find(item => item.voiceURI === voiceId);
     if (!voice) throw new Error("TTS_VOICE_UNKNOWN");
     if (usesNativeSystemTts()) {
-      await nativeSpeak({ text: t("ttsPreviewText"), voiceUri: voice.voiceURI, language: voice.lang, rate: 1, pitch: 1 });
+      await nativeSpeak({ text: t("ttsPreviewText"), voiceUri: voice.voiceURI, language: voice.lang, rate: ttsPreferences.rate, pitch: 1, volume: ttsPreferences.volume });
       $("#tts-voice-status").textContent = "";
     } else {
       const utterance = new SpeechSynthesisUtterance(t("ttsPreviewText"));
       utterance.voice = window.speechSynthesis.getVoices().find(item => item.voiceURI === voiceId) ?? null;
       utterance.lang = voice.lang;
+      utterance.rate = ttsPreferences.rate;
+      utterance.volume = ttsPreferences.volume;
       utterance.onend = () => { $("#tts-voice-status").textContent = ""; };
       utterance.onerror = () => { $("#tts-voice-status").textContent = t("ttsInitializeFailed"); };
       window.speechSynthesis.speak(utterance);
     }
     return;
   }
-  const audio = await synthesizeLocal(voiceId, t("ttsPreviewText"), 1);
+  const audio = await synthesizeLocal(voiceId, t("ttsPreviewText"), ttsPreferences.rate);
   await ttsPreviewPlayer.load(audio, {
     ended: () => { $("#tts-voice-status").textContent = ""; },
     error: () => { $("#tts-voice-status").textContent = t("ttsInitializeFailed"); },
   });
 }
+async function startCatalogPackageDownload(packageId: string): Promise<void> {
+  const pkg = ttsPackages.find(item => item.id === packageId);
+  if (!pkg) return;
+  const installed = ttsInstalled.find(item => item.packageId === packageId)?.installed;
+  const estimate = (ttsRuntime.runtimeInstalled ? 0 : ttsRuntime.runtimeDownloadBytes) + (installed ? 0 : pkg.size);
+  if (!await confirmAction({
+    title: t("ttsInstallPromptTitle"),
+    message: t("ttsInstallConfirm", { size: formatModelBytes(estimate, language) }),
+    confirmLabel: t("ttsInstall"),
+    cancelLabel: t("cancel"),
+    tone: "import",
+  })) return;
+  ttsDownloads.set(packageId, { packageId, receivedBytes: 0, totalBytes: estimate, stage: "downloading" });
+  renderTtsCatalog();
+  try {
+    await downloadPackage(packageId, progress => {
+      ttsDownloads.set(packageId, progress);
+      renderTtsCatalog();
+    });
+    ttsDownloads.delete(packageId);
+    await refreshTtsVoices(false);
+    showToast(t("ttsInstallComplete"));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : String(error);
+    if (code.includes("TTS_DOWNLOAD_CANCELLED")) ttsDownloads.delete(packageId);
+    else ttsDownloads.set(packageId, { packageId, error: `${t("ttsInstallFailed")} ${localTtsError(error)}` });
+    renderTtsCatalog();
+  }
+}
+
+async function removeCatalogPackage(packageId: string): Promise<void> {
+  const engine = ttsPackages.find(item => item.id === packageId)?.engine;
+  if (!engine) return;
+  if (ttsPreferences.engine === engine) {
+    stopTts(false);
+    ttsPreferences = saveTtsPreferences({ ...ttsPreferences, engine: "system" });
+    bookTtsPreferences = { ...bookTtsPreferences, voiceId: "" };
+    saveCurrentBookTts();
+  }
+  try {
+    await removePackage(packageId);
+    await refreshTtsVoices(false);
+    showToast(t("ttsVoiceRemoved"));
+  } catch (error) { showToast(localTtsError(error)); }
+}
+
 $<HTMLElement>(".tts-settings-sheet").addEventListener("click", event => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-tts-action]");
   if (!button || button.disabled) return;
   const action = button.dataset.ttsAction, voiceId = button.dataset.voiceId ?? "";
+  const packageId = button.dataset.packageId ?? "";
+  if (action === "install-package") { void startCatalogPackageDownload(packageId); return; }
+  if (action === "cancel-package-download") { logTtsDiagnostic("download_cancelled", ttsPackages.find(item => item.id === packageId)?.engine ?? "system"); void cancelPackageDownload(); return; }
+  if (action === "remove-package") { void removeCatalogPackage(packageId); return; }
   if (action === "default") {
     const engine = button.dataset.engine as TtsEngineId;
-    ttsPreferences = saveTtsPreferences({ engine, voices: { ...ttsPreferences.voices, [engine]: voiceId } });
+    ttsPreferences = saveTtsPreferences({ ...ttsPreferences, engine, voices: { ...ttsPreferences.voices, [engine]: voiceId } });
     renderTtsCatalog(); updateTtsPlayer(); return;
   }
   if (action === "preview") {
@@ -3873,19 +4136,7 @@ $<HTMLElement>(".tts-settings-sheet").addEventListener("click", event => {
 });
 $<HTMLSelectElement>("#tts-reader-voice").addEventListener("change", event => {
   bookTtsPreferences = { ...bookTtsPreferences, voiceId: (event.target as HTMLSelectElement).value }; saveCurrentBookTts();
-  const voice = activeCloudVoice(), owner = auth.state.ownerId;
-  if (voice && owner) {
-    saveAiSpeechPreferences(owner, { voiceId: voice.id, language: voice.language });
-    renderCloudTtsSettings();
-  }
   if (ttsState !== "idle") restartCurrentTtsChunk(); else updateTtsPlayer();
-});
-$<HTMLSelectElement>("#tts-cloud-preferred-voice").addEventListener("change", event => {
-  const voice = cloudTtsVoices.find(item => cloudVoiceValue(item) === (event.target as HTMLSelectElement).value);
-  const owner = auth.state.ownerId;
-  if (!voice || !owner) return;
-  saveAiSpeechPreferences(owner, { voiceId: voice.id, language: voice.language });
-  renderReaderVoiceOptions();
 });
 $<HTMLButtonElement>("#tts-system-fallback").addEventListener("click", () => {
   ttsPreferences = saveTtsPreferences({ ...ttsPreferences, engine: "system" });
@@ -3900,7 +4151,7 @@ if (!usesNativeSystemTts() && window.speechSynthesis) window.speechSynthesis.add
   ttsVoices = localDeviceVoices(window.speechSynthesis); renderTtsCatalog(true);
 });
 renderTtsCatalog(true);
-void refreshTtsVoices(false);
+void refreshTtsVoices(false).finally(() => logTtsDiagnostic("engine_selected", ttsPreferences.engine));
 $<HTMLElement>(".reader-toolbar").addEventListener("pointerdown", resetReaderChrome);
 $<HTMLElement>(".reader-bottom").addEventListener("pointerdown", resetReaderChrome);
 $<HTMLSelectElement>("#pdf-reading-mode").addEventListener("change", () => {
@@ -4285,8 +4536,7 @@ applyTheme();
 setView("home");
 mountSettings($("#view-settings"));
 if (desktopShortcutsEnabled) mountShortcutSettings($("#settings-shortcuts-panel"), desktopShortcutBindings, bindings => { desktopShortcutBindings = bindings; });
-$<HTMLButtonElement>("#settings-tts-tab").addEventListener("click", () => void refreshCloudTtsSettings());
-renderCloudTtsSettings();
+$<HTMLButtonElement>("#settings-tts-tab").addEventListener("click", () => void refreshTtsVoices(false));
 void mountDesktopGeneralSettings();
 translationUI=mountTranslation($("#translation-panel"),translationService,()=>readingSurface.focus({preventScroll:true}));
 $("#selection-translate").addEventListener("click",()=>{hideNoteMenu();pageOverview?.close({ restoreFocus: false });searchUI?.close();translationUI?.open(selectedTranslationText);});
@@ -4552,7 +4802,6 @@ loadMoreCloud.addEventListener("click", () => {
 let collectionOwner: string | null | undefined;
 auth.subscribe((state) => {
   if (state.status === "loading") return;
-  void refreshCloudTtsSettings();
   if (readerAppearanceVerifiedOwner !== state.ownerId) {
     readerAdvancedThemes = false;
     applyBookReaderTheme();
@@ -4603,7 +4852,6 @@ connectivity.subscribe(connection => {
     }).catch(() => {});
   }
   renderOfflineLibraryStatus();
-  void refreshCloudTtsSettings();
   void refreshReaderAppearanceAccess();
 });
 window.addEventListener("autumn-device-ready", () => { void reloadCloudLibrary(); void sync.flush(true); });

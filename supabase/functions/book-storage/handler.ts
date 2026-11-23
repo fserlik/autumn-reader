@@ -36,6 +36,14 @@ type BackendDatabase = {
         Args: { p_user: string; p_id: string };
         Returns: Json;
       };
+      begin_book_upload_completion: {
+        Args: { p_user: string; p_id: string };
+        Returns: Json;
+      };
+      finish_book_upload_completion: {
+        Args: { p_id: string; p_lease_token: string };
+        Returns: boolean;
+      };
       complete_book_upload: {
         Args: { p_user: string; p_id: string };
         Returns: Json;
@@ -117,7 +125,105 @@ function logQuotaDecision(code: string, details: string | null | undefined): voi
   // No user ID, hash, filename, object key, token, or selected text in logs.
   console.info("book-storage quota decision", { code, ...counts });
 }
-let validationActive = false; // Bound memory in an Edge isolate while validating a 32 MiB file.
+// A completion holds its bytes through hashing, format validation and the conditional R2 PUT.
+// Two slots bound working memory while still allowing independent completions to overlap.
+// This semaphore is module/isolate-local; it does NOT impose a project-wide concurrency limit.
+const VALIDATION_CONCURRENCY = 2;
+const MAX_VALIDATION_WAITERS = 8;
+const VALIDATION_QUEUE_TIMEOUT_MS = 10_000;
+const R2_OPERATION_TIMEOUT_MS = 90_000;
+type CapacityError = Error & { retryAfterSeconds: number; capacityKind: "capacity_rejected" | "queue_timeout" };
+type ValidationWaiter = {
+  resolve: (release: () => void) => void;
+  reject: (error: Error) => void;
+  signal?: AbortSignal;
+  timer: ReturnType<typeof setTimeout>;
+  onAbort?: () => void;
+  settled: boolean;
+};
+let activeValidations = 0;
+const validationWaiters: ValidationWaiter[] = [];
+
+function capacityError(message: string, capacityKind: CapacityError["capacityKind"]): CapacityError {
+  return Object.assign(new Error(message), { retryAfterSeconds: 2, capacityKind });
+}
+function acquireValidationSlot(signal?: AbortSignal): Promise<() => void> {
+  if (signal?.aborted) return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+  if (activeValidations < VALIDATION_CONCURRENCY) {
+    activeValidations++;
+    return Promise.resolve(makeValidationRelease());
+  }
+  if (validationWaiters.length >= MAX_VALIDATION_WAITERS) {
+    return Promise.reject(capacityError("storage_unavailable", "capacity_rejected"));
+  }
+  return new Promise((resolve, reject) => {
+    const waiter: ValidationWaiter = {
+      resolve,
+      reject,
+      signal,
+      settled: false,
+      timer: setTimeout(() => {
+        settleWaiter(waiter, capacityError("storage_unavailable", "queue_timeout"));
+      }, VALIDATION_QUEUE_TIMEOUT_MS),
+    };
+    waiter.onAbort = () => settleWaiter(waiter, signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    signal?.addEventListener("abort", waiter.onAbort, { once: true });
+    validationWaiters.push(waiter);
+  });
+}
+function settleWaiter(waiter: ValidationWaiter, error?: Error): void {
+  if (waiter.settled) return;
+  waiter.settled = true;
+  clearTimeout(waiter.timer);
+  if (waiter.onAbort) waiter.signal?.removeEventListener("abort", waiter.onAbort);
+  const index = validationWaiters.indexOf(waiter);
+  if (index >= 0) validationWaiters.splice(index, 1);
+  if (error) waiter.reject(error);
+}
+function makeValidationRelease(): () => void {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeValidations--;
+    while (validationWaiters.length > 0) {
+      const next = validationWaiters.shift()!;
+      if (next.settled || next.signal?.aborted) {
+        if (!next.settled) settleWaiter(next, next.signal?.reason as Error ?? new DOMException("Aborted", "AbortError"));
+        continue;
+      }
+      next.settled = true;
+      clearTimeout(next.timer);
+      if (next.onAbort) next.signal?.removeEventListener("abort", next.onAbort);
+      activeValidations++;
+      next.resolve(makeValidationRelease());
+      break;
+    }
+  };
+}
+function logCompletion(input: {
+  requestId: string;
+  stage: string;
+  outcome: string;
+  queueWaitMs: number;
+  validationMs: number;
+  retryable: boolean;
+  idempotency: "new_completion" | "already_completed" | "completion_rpc";
+}): void {
+  console.info("book-storage completion", {
+    event: "book_upload_complete",
+    scope: "isolate",
+    active_validations: activeValidations,
+    queued_validations: validationWaiters.length,
+    request_id: input.requestId,
+    stage: input.stage,
+    idempotency: input.idempotency,
+    outcome: input.outcome,
+    queue_wait_ms: input.queueWaitMs,
+    validation_ms: input.validationMs,
+    retryable: input.retryable,
+  });
+}
 async function presign(
   key: string,
   method: "GET" | "PUT",
@@ -138,12 +244,14 @@ async function r2(
   method: string,
   headers: Record<string, string> = {},
   body?: Uint8Array<ArrayBuffer>,
+  signal?: AbortSignal,
 ): Promise<Response> {
+  const timeout = AbortSignal.timeout(R2_OPERATION_TIMEOUT_MS);
   const response = await signer().fetch(objectUrl(key), {
     method,
     headers,
     body,
-    signal: AbortSignal.timeout(90000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok && response.status !== 412)
     throw new Error("storage_unavailable");
@@ -186,8 +294,8 @@ export async function handleRequest(request: Request): Promise<Response> {
       "authorization, apikey, content-type, x-client-info",
     "Cache-Control": "no-store",
   };
-  const reply = (body: unknown, status = 200) =>
-    Response.json(body, { status, headers: cors });
+  const reply = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
+    Response.json(body, { status, headers: { ...cors, ...extraHeaders } });
   if (origin && !origins.has(origin)) return reply({ code: "forbidden" }, 403);
   if (request.method === "OPTIONS")
     return new Response(null, { status: 204, headers: cors });
@@ -280,30 +388,77 @@ export async function handleRequest(request: Request): Promise<Response> {
       return reply({ intentId: result.id, url, headers });
     }
     if (body.action === "complete") {
-      if (validationActive) throw new Error("storage_unavailable");
-      validationActive = true;
+      let queueWaitMs = 0;
+      let validationMs = 0;
+      let stage = "intent_lookup";
+      let outcome = "failed";
+      let retryable = false;
+      let idempotency: "new_completion" | "already_completed" | "completion_rpc" = "new_completion";
+      const requestId = crypto.randomUUID();
+      let release: (() => void) | undefined;
+      let completionLeaseToken: string | undefined;
+      let completionIntentId: string | undefined;
       try {
         if (!uuid(body.intentId)) throw new Error("forbidden");
+        completionIntentId = body.intentId;
         const { data, error } = await db.rpc("get_upload_intent", {
           p_user: user,
           p_id: body.intentId,
         });
         if (error || !data) throw new Error("forbidden");
         const intent = checked<Intent>(data);
-        if (intent.completed_at) return reply({ bookId: intent.book_id });
-        const object = await r2(intent.staging_key, "GET");
+        if (intent.completed_at) {
+          outcome = "already_completed";
+          idempotency = "already_completed";
+          return reply({ bookId: intent.book_id });
+        }
+        stage = "capacity_wait";
+        const waitStartedAt = performance.now();
+        release = await acquireValidationSlot(request.signal);
+        queueWaitMs = performance.now() - waitStartedAt;
+        stage = "completion_lease";
+        const { data: leaseData, error: leaseError } = await db.rpc(
+          "begin_book_upload_completion",
+          { p_user: user, p_id: intent.id },
+        );
+        if (leaseError || !leaseData) {
+          throw new Error(leaseError?.message.includes("completion_in_progress")
+            ? "storage_unavailable"
+            : "cloud_unavailable");
+        }
+        const completion = checked<{
+          already_completed?: boolean;
+          book_id?: string;
+          lease_token?: string;
+        }>(leaseData);
+        if (completion.already_completed) {
+          outcome = "already_completed";
+          idempotency = "already_completed";
+          return reply({ bookId: completion.book_id });
+        }
+        if (!completion.lease_token || !uuid(completion.lease_token)) {
+          throw new Error("cloud_unavailable");
+        }
+        completionLeaseToken = completion.lease_token;
+        const validationStartedAt = performance.now();
+        stage = "r2_staging_download";
+        const object = await r2(intent.staging_key, "GET", {}, undefined, request.signal);
         const bytes = await boundedBytes(object, intent.file_size);
         const hash = [
           ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
         ]
           .map((n) => n.toString(16).padStart(2, "0"))
           .join("");
-        if (hash !== intent.file_hash || !validateBookFile(bytes, intent.format)) {
-          await r2(intent.staging_key, "DELETE");
+        const validFormat = validateBookFile(bytes, intent.format);
+        validationMs = performance.now() - validationStartedAt;
+        if (hash !== intent.file_hash || !validFormat) {
+          stage = "r2_invalid_staging_cleanup";
+          await r2(intent.staging_key, "DELETE", {}, undefined, request.signal);
           throw new Error(hash !== intent.file_hash ? "invalid_format" : intent.format === "epub" ? "corrupt_epub" : "corrupt_pdf");
         }
         const canonical = `books/${hash}.${intent.format}`;
         // Only validated bytes can reach canonical objects. Conditional PUT also handles concurrent uploads.
+        stage = "r2_canonical_upload";
         await r2(
           canonical,
           "PUT",
@@ -315,7 +470,9 @@ export async function handleRequest(request: Request): Promise<Response> {
                 : "application/epub+zip",
           },
           bytes,
+          request.signal,
         );
+        stage = "database_finalize";
         const { data: done, error: finishError } = await db.rpc(
           "complete_book_upload",
           { p_user: user, p_id: intent.id },
@@ -325,10 +482,53 @@ export async function handleRequest(request: Request): Promise<Response> {
           logQuotaDecision(code, finishError.details);
           throw new Error(code);
         }
-        await r2(intent.staging_key, "DELETE").catch(() => {});
+        idempotency = "completion_rpc";
+        stage = "r2_staging_cleanup";
+        try {
+          await r2(intent.staging_key, "DELETE");
+        } catch {
+          // The DB is already committed; cleanup is safe to retry and must not turn success into failure.
+          console.warn("book-storage staging cleanup", {
+            event: "book_upload_staging_cleanup",
+            request_id: requestId,
+            outcome: "failed",
+          });
+        }
+        stage = "complete";
+        outcome = "completed";
         return reply({ bookId: checked<{ book_id: string }>(done!).book_id });
+      } catch (error) {
+        if (request.signal.aborted) {
+          outcome = "cancelled";
+          retryable = true;
+          throw new Error("storage_unavailable");
+        }
+        const code = error instanceof Error ? error.message : "cloud_unavailable";
+        retryable = code === "storage_unavailable" || code === "cloud_unavailable" || code === "AbortError";
+        outcome = code === "storage_unavailable" && (error as CapacityError).capacityKind
+          ? (error as CapacityError).capacityKind
+          : code === "AbortError" ? "cancelled"
+          : stage.startsWith("r2_") && code === "storage_unavailable" ? "r2_error"
+          : stage === "database_finalize" ? "finalization_failed" : "failed";
+        throw error;
       } finally {
-        validationActive = false;
+        if (completionLeaseToken) {
+          try {
+            const { error } = await db.rpc("finish_book_upload_completion", {
+              p_id: completionIntentId!,
+              p_lease_token: completionLeaseToken,
+            });
+            if (error) throw error;
+          } catch {
+            // A bounded database lease expires automatically if release fails.
+            console.warn("book-storage completion lease release", {
+              request_id: requestId,
+              outcome: "failed",
+            });
+          }
+        }
+        logCompletion({ requestId, stage, outcome, queueWaitMs, validationMs, retryable, idempotency });
+        release?.();
       }
     }
     if (body.action === "download") {
@@ -393,6 +593,9 @@ export async function handleRequest(request: Request): Promise<Response> {
           : safe === "invalid_format" || safe === "corrupt_epub" || safe === "corrupt_pdf" || safe === "too_large"
             ? 400
             : 503,
+      safe === "storage_unavailable" || safe === "cloud_unavailable"
+        ? { "Retry-After": "2" }
+        : {},
     );
   }
 }

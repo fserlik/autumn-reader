@@ -11,7 +11,7 @@ test("Account shows server plan, byte quota, devices, and a read-only localized 
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
   await expect(page.locator(".plan-name")).toHaveText("Gratis");
-  await expect(page.locator(".plan-storage")).toContainText("1 GB");
+  await expect(page.locator(".plan-storage")).toContainText("500 MB");
   await expect(page.locator(".plan-devices")).toContainText("1 de 2");
   await expect(page.locator("#settings-sync")).toHaveCount(0);
   await expect(page.locator("#settings-account-panel .plan-feature")).toHaveCount(1);
@@ -48,7 +48,7 @@ test("Account shows server plan, byte quota, devices, and a read-only localized 
   await expect(comparison.locator(".plan-card-featured")).toContainText("Autumn Pro");
   await expect(comparison.locator(".plan-card-featured")).toContainText("5,99");
   await expect(comparison.locator(".plan-card-featured")).toContainText("119,99");
-  await expect(comparison.locator(".plan-card-featured")).toContainText("25 GB");
+  await expect(comparison.locator(".plan-card-featured")).toContainText("10 GB");
   await expect(comparison.locator(".plan-card-featured")).toContainText("20.000");
   await expect(comparison.locator(".plan-card button").first()).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath("plan-comparison-dialog.png"), fullPage: true });
@@ -74,7 +74,7 @@ test("Account shows server plan, byte quota, devices, and a read-only localized 
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
   await expect(page.locator(".plan-name")).toHaveText("Autumn Pro");
-  await expect(page.locator(".plan-storage")).toContainText("25 GB");
+  await expect(page.locator(".plan-storage")).toContainText("10 GB");
   await expect(page.locator(".plan-devices")).toContainText("Ilimitados");
   await expect(page.locator("#account-logout")).toHaveCount(1);
   await expect(page.locator("#settings-account-panel #account-logout")).toBeVisible();
@@ -112,7 +112,7 @@ test("Account shows server plan, byte quota, devices, and a read-only localized 
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
   await expect(page.locator(".plan-name")).toHaveText("Autumn Pro");
-  await expect(page.locator(".plan-storage")).toContainText("25 GB");
+  await expect(page.locator(".plan-storage")).toContainText("10 GB");
 });
 
 test("paid plans keep subscription management visible while provider metadata is delayed", async ({ page }) => {
@@ -132,9 +132,9 @@ test("paid plans keep subscription management visible while provider metadata is
 test("Lemon Squeezy choices are account-based on every platform", async ({ page }) => {
   const cloud = await mockCloud(page, true);
   cloud.setPlanCatalogResponse([
-    { code: "free", monthly_usd_cents: 0, cloud_bytes: 1_073_741_824, max_devices: 2, advanced_themes: false, advanced_stats: false },
+    { code: "free", monthly_usd_cents: 0, cloud_bytes: 500_000_000, max_devices: 2, advanced_themes: false, advanced_stats: false },
     { code: "autumn_plus", monthly_usd_cents: 399, cloud_bytes: 5_368_709_120, max_devices: 5 },
-    { code: "autumn_pro", monthly_usd_cents: 799, cloud_bytes: 26_843_545_600, max_devices: null },
+    { code: "autumn_pro", monthly_usd_cents: 799, cloud_bytes: 10_000_000_000, max_devices: null },
   ]);
   await page.goto("/"); await login(page);
   await page.locator('.nav-button[data-view="settings"]').click(); await page.locator("#settings-account-tab").click(); await page.locator(".plan-compare").click();
@@ -241,14 +241,14 @@ test("revoking a PC session blocks cloud access, signs it out, and cannot restor
 
 test("a downgraded account shows over-quota without removing its existing cloud books", async ({ page }) => {
   const cloud = await mockCloud(page, true);
-  cloud.setQuota({used_books:68,used_bytes:2*1073741824,max_bytes:1073741824,active_pending_uploads:0,reserved_bytes:0});
+  cloud.setQuota({used_books:68,used_bytes:2*500000000,max_bytes:500000000,active_pending_uploads:0,reserved_bytes:0});
   await page.goto("/"); await login(page);
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
   await expect(page.locator(".plan-warning")).toContainText("Superaste el límite de almacenamiento");
   await page.locator(".cloud-storage-manage").click();
   await expect(page.locator(".cloud-storage-dialog-usage")).toContainText("68 libros en la nube");
-  await expect(page.locator(".plan-storage")).toContainText("2 GB de 1 GB");
+  await expect(page.locator(".plan-storage")).toContainText("1 GB de 500 MB");
 });
 
 test("the unified account card keeps its actions in all four languages", async ({ browser }) => {

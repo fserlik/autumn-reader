@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page, type Request } from "@playwright/test";
 import JSZip from "jszip";
 import { randomUUID } from "node:crypto";
 import type {LibraryFolder,FolderMembership,Review,Book} from "../../src/services/types";
@@ -41,8 +41,52 @@ export interface MockDeviceRegistry {
   active: Map<string,Map<string,MockDevice>>;
   revokedSessions: Set<string>;
 }
+export type MockRequestMetric = {
+  method: string;
+  url: string;
+  durationMs: number;
+  status: number | null;
+  error: string | null;
+};
+const offlineRouteControls = new WeakMap<BrowserContext, Set<(offline: boolean) => void>>();
+
+export async function setTestOffline(page: Page, offline: boolean): Promise<void> {
+  const context = page.context();
+  const controls = offlineRouteControls.get(context);
+  if (offline) controls?.forEach(setOffline => setOffline(true));
+  try {
+    await context.setOffline(offline);
+  } catch (error) {
+    controls?.forEach(setOffline => setOffline(!offline));
+    throw error;
+  }
+  if (!offline) controls?.forEach(setOffline => setOffline(false));
+}
+
 export const mockDeviceRegistry = (): MockDeviceRegistry => ({active:new Map(),revokedSessions:new Set()});
 export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Buffer, deviceRegistry = mockDeviceRegistry()) {
+  // Every cloud fixture starts from a known reachable browser context. Tests
+  // that exercise offline behavior switch it explicitly with setTestOffline().
+  await page.context().setOffline(false);
+  const requestStartedAt = new WeakMap<Request, number>();
+  const mockRequests: MockRequestMetric[] = [];
+  const isMockRequest = (request: Request): boolean => {
+    const url = new URL(request.url());
+    return url.hostname === "autumn-test.supabase.co" || url.origin === `http://127.0.0.1:${process.env.AUTUMN_TEST_PORT || "1420"}`;
+  };
+  const recordRequest = (request: Request, status: number | null, error: string | null) => {
+    const startedAt = requestStartedAt.get(request);
+    if (startedAt === undefined) return;
+    const metric = { method: request.method(), url: request.url(), durationMs: Date.now() - startedAt, status, error };
+    mockRequests.push(metric);
+    if (process.env.AUTUMN_TEST_LOG_MOCK_REQUESTS === "1" &&
+        (new URL(metric.url).hostname === "autumn-test.supabase.co" || metric.durationMs >= 2_000 || error)) {
+      console.info(`[mock-request] ${metric.method} ${metric.url} status=${status ?? "failed"} duration=${metric.durationMs}ms${error ? ` error=${error}` : ""}`);
+    }
+  };
+  page.on("request", request => { if (isMockRequest(request)) requestStartedAt.set(request, Date.now()); });
+  page.on("response", response => recordRequest(response.request(), response.status(), null));
+  page.on("requestfailed", request => recordRequest(request, null, request.failure()?.errorText ?? "request failed"));
   const reviewRows = new Map<string,Review>();
   const catalog = new Map<string,Book>([[bookId,{id:bookId,title:"Cloud EPUB",author:"Author",cover_url:null,format:"epub",created_at:timestamp}]]);
   let reviewFailure = false, reviewSequence = 0;
@@ -54,7 +98,16 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
   const extraBooks = new Map<string, { id: string; title: string; bytes: Buffer; hash: string }>();
   let cloudVisible = !emptyLibrary;
   // Simulate Tauri's bundled assets independently of the external network's offline state.
-  await page.route("http://127.0.0.1:1420/**", async (route) => {
+  const testPort = process.env.AUTUMN_TEST_PORT || "1420";
+  let localAssetsOffline = false;
+  const offlineControls = offlineRouteControls.get(page.context()) ?? new Set<(offline: boolean) => void>();
+  offlineControls.add(offline => { localAssetsOffline = offline; });
+  offlineRouteControls.set(page.context(), offlineControls);
+  await page.route(`http://127.0.0.1:${testPort}/**`, async (route) => {
+    if (!localAssetsOffline) {
+      await route.fallback();
+      return;
+    }
     await route.fulfill({ response: await route.fetch() });
   });
   let current = a;
@@ -68,12 +121,11 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
   let quotaOverride: {used_books:number;used_bytes:number;max_bytes:number;active_pending_uploads:number;reserved_bytes:number} | undefined;
   const activeDevices = deviceRegistry.active;
   const planCatalog = [
-    {code:"free",monthly_usd_cents:0,lifetime_usd_cents:null,cloud_bytes:1073741824,max_devices:2,advanced_themes:false,advanced_stats:false,translation_monthly_characters:2000,cloud_tts_monthly_characters:0},
-    {code:"premium",monthly_usd_cents:599,lifetime_usd_cents:11999,cloud_bytes:26843545600,max_devices:null,advanced_themes:true,advanced_stats:true,translation_monthly_characters:20000,cloud_tts_monthly_characters:25000},
+    {code:"free",monthly_usd_cents:0,lifetime_usd_cents:null,cloud_bytes:500000000,max_devices:2,advanced_themes:false,advanced_stats:false,translation_monthly_characters:2000,cloud_tts_monthly_characters:0},
+    {code:"premium",monthly_usd_cents:599,lifetime_usd_cents:11999,cloud_bytes:10000000000,max_devices:null,advanced_themes:true,advanced_stats:true,translation_monthly_characters:20000,cloud_tts_monthly_characters:0},
   ] as const;
   let planCatalogResponse: unknown[] | null = null;
   const billingCheckoutRequests: Array<{ plan: string; billingPeriod: string }> = [];
-  const aiSpeechRequests: Array<Record<string, unknown>> = [];
   let planCode: "free"|"premium" = "free";
   let planProvider: "lemonsqueezy"|"google_play"|"apple"|"microsoft_store"|"manual"|null = null;
   let cloudRemoved = false;
@@ -351,18 +403,6 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
         }
       }
       data = ops.map((o) => ({ id: o.id, outcome: "applied" }));
-    } else if (url.pathname.includes("/functions/v1/ai-speech")) {
-      const action = req.postDataJSON() as { action: string } & Record<string, unknown>;
-      aiSpeechRequests.push(action);
-      if (action.action === "voices") data = { tier:"full", voices:[
-        {id:"Lucia",name:"Lucía",language:"es-ES",gender:"female"},
-        {id:"Mia",name:"Mia",language:"es-MX",gender:"female"},
-        {id:"Joanna",name:"Joanna",language:"en-US",gender:"female"},
-        {id:"Lea",name:"Léa",language:"fr-FR",gender:"female"},
-        {id:"Bianca",name:"Bianca",language:"it-IT",gender:"female"},
-      ]};
-      else if (action.action === "usage") data = {plan:planCode,includedCharacters:planCode==="premium"?25000:0,usedCharacters:planCode==="premium"?1080:0,remainingCharacters:planCode==="premium"?23920:0,cycleStartsAt:timestamp,resetsAt:new Date(Date.now()+20*86400000).toISOString(),serviceAvailable:planCode!=="free",budgetPaused:false};
-      else data = {audioUrl:"https://audio.example.test/sample.mp3",cached:true,durationSeconds:10,expiresAt:new Date(Date.now()+120000).toISOString()};
     } else if (url.pathname.includes("/functions/v1/translate-text")) {
       const action = req.postDataJSON() as { action?: string };
       if (action.action === "usage") data = {plan:planCode,includedCharacters:planCode==="premium"?20000:2000,usedCharacters:planCode==="premium"?1250:250,remainingCharacters:planCode==="premium"?18750:1750,cycleStartsAt:timestamp,resetsAt:new Date(Date.now()+20*86400000).toISOString(),serviceAvailable:true,globalLimitReached:false,providerUsageVerified:true};
@@ -377,7 +417,7 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
       if (action.action === "remove") {
         removeRequests++;
         cloudRemoved = true;
-        const base = quotaOverride ?? {used_books:1,used_bytes:bytes.length,max_bytes:1073741824,active_pending_uploads:0,reserved_bytes:0};
+        const base = quotaOverride ?? {used_books:1,used_bytes:bytes.length,max_bytes:500000000,active_pending_uploads:0,reserved_bytes:0};
         quotaOverride = {...base,used_books:Math.max(0,base.used_books-1),used_bytes:Math.max(0,base.used_bytes-bytes.length)};
         data = {removed:true,usage:quotaOverride};
       } else {
@@ -424,6 +464,28 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
     });
   });
   await page.route(
+    "https://autumn-test.supabase.co/auth/v1/health",
+    async route => {
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "*",
+            "Access-Control-Allow-Methods": "*",
+          },
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify({ healthy: true }),
+      });
+    },
+  );
+  await page.route(
     "https://files-test.r2.cloudflarestorage.com/**",
     async (route) => {
       downloads++;
@@ -452,6 +514,7 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
       catalog.set(id,{id,title,author:"Author",cover_url:null,format:"epub",created_at:timestamp});
     },
     reviewRows,catalog,
+    mockRequests,
     set reviewFailure(value:boolean){reviewFailure=value;},
     folderRows,folderMembers,
     avatarUploads,
@@ -473,7 +536,6 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
     setQuota(value:{used_books:number;used_bytes:number;max_bytes:number;active_pending_uploads:number;reserved_bytes:number}) { quotaOverride=value; },
     setPlanCatalogResponse(value: unknown[]) { planCatalogResponse = value; },
     billingCheckoutRequests,
-    aiSpeechRequests,
     setPlan(value:"free"|"premium") { planCode=value;planProvider=value==="free"?null:"lemonsqueezy";quotaOverride=undefined; },
     setPlanProvider(value:"lemonsqueezy"|"google_play"|"apple"|"microsoft_store"|"manual"|null) { planProvider=value; },
     get registeredUsername() { return registeredUsername; },
@@ -503,6 +565,9 @@ export async function multiChapterFixture():Promise<Buffer>{
   return zip.generateAsync({type:"nodebuffer",compression:"STORE"});
 }
 export async function login(page: Page, email = "a@example.org", navigate = true) {
+  // Cloud-dependent tests must not authenticate while the startup probe still
+  // reports `checking`: the library loader intentionally skips remote reads then.
+  await expect(page.locator("html")).toHaveAttribute("data-connectivity", "online");
   await expect(page.locator("#auth-entry")).toBeVisible();
   await page.locator('#account-form [name="email"]').fill(email);
   await page.locator('#account-form [name="password"]').fill("test-password");

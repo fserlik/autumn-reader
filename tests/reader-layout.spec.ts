@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { mockCloud, login, epubFixture } from "./helpers/cloud";
+import { mockCloud, login, epubFixture, setTestOffline } from "./helpers/cloud";
 import { samplePdf } from "./helpers/pdf";
 
 async function saved(page: Page): Promise<{ cfi: string; percentage: number; page: number }> {
@@ -89,6 +89,59 @@ test("desktop reader has an immersive sidebar and book settings", async ({ page 
   await page.screenshot({ path: info.outputPath("desktop-reader-settings.png") });
 });
 
+test("desktop sidebar collapse expands the EPUB reading area and restores its anchor", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Desktop-only reader sidebar control");
+  await openEpub(page);
+  await page.locator("#next-button").click();
+  await expect.poll(async () => (await saved(page)).percentage).toBeGreaterThan(0);
+  const anchor = (await saved(page)).cfi;
+  const toggle = page.locator("#reader-sidebar-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const before = await page.locator("#reading-surface").boundingBox();
+  await toggle.click();
+  await expect(page.locator("#reader-sidebar")).toBeHidden();
+  await expect(page.locator("#back-button")).toBeVisible();
+  await expect(page.locator("#reader-sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => (await saved(page)).cfi).toBe(anchor);
+  const collapsed = await page.locator("#reading-surface").boundingBox();
+  expect(collapsed!.x).toBe(0);
+  expect(collapsed!.width).toBeGreaterThan(before!.width + 200);
+  expect(await page.evaluate(() => localStorage.getItem("autumn-reader-sidebar-collapsed"))).toBe("true");
+  await page.screenshot({ path: info.outputPath("desktop-reader-sidebar-collapsed.png") });
+  await toggle.click();
+  await expect(page.locator("#reader-sidebar")).toBeVisible();
+  await expect.poll(async () => (await saved(page)).cfi).toBe(anchor);
+  await expect(page.locator("#reader-sidebar-toggle")).toHaveAttribute("aria-expanded", "true");
+  await page.screenshot({ path: info.outputPath("desktop-reader-sidebar-expanded.png") });
+});
+
+test("desktop sidebar collapse preserves the PDF page in original and reflow views", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Desktop-only reader sidebar control");
+  await mockCloud(page, true); await page.goto("/"); await login(page);
+  await page.locator("#file-input").setInputFiles({ name: "Sidebar.pdf", mimeType: "application/pdf", buffer: samplePdf() });
+  await expect(page.locator(".pdf-reading-text")).toBeVisible();
+  await showReaderSettings(page, "layout");
+  await page.locator("#pdf-reading-mode").selectOption("original");
+  await page.locator("#reader-settings-toggle").click();
+  await page.locator("#next-button").click();
+  await expect(page.locator("#position-label")).toContainText("2");
+  const toggle = page.locator("#reader-sidebar-toggle");
+  await toggle.click();
+  await expect(page.locator("#reader-sidebar")).toBeHidden();
+  await expect(page.locator(".pdf-page")).toBeVisible();
+  await expect(page.locator("#position-label")).toContainText("2");
+  await toggle.click();
+  await expect(page.locator("#reader-sidebar")).toBeVisible();
+  await expect(page.locator("#position-label")).toContainText("2");
+  await showReaderSettings(page, "layout");
+  await page.locator("#pdf-reading-mode").selectOption("text");
+  await page.locator("#reader-settings-toggle").click();
+  await expect(page.locator(".pdf-reading-text")).toBeVisible();
+  await toggle.click();
+  await expect(page.locator("#reader-sidebar")).toBeHidden();
+  await expect(page.locator(".pdf-reading-text")).toBeVisible();
+});
+
 test("disabling global book settings keeps the current reader layout", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Desktop per-book settings regression");
   await page.setViewportSize({ width: 1920, height: 951 });
@@ -154,6 +207,7 @@ test("custom book typography repaginates inside the paper content box", async ({
 
 test("portrait and landscape retain the EPUB anchor and use the reader viewport", async ({ page }, info) => {
   await openEpub(page);
+  if (info.project.name === "android") await expect(page.locator("#reader-sidebar-toggle")).toBeHidden();
   const start = (await saved(page)).cfi;
   await page.locator("#next-button").click();
   await expect.poll(async () => (await saved(page)).cfi).not.toBe(start);
@@ -324,7 +378,7 @@ test("mobile bars hide when idle and a neutral page tap reveals them", async ({ 
   await expect.poll(async () => (await saved(page)).cfi).toBe(anchor);
 });
 
-test("mobile manual swipe prepares a page and completes on release", async ({ page }, info) => {
+test("mobile EPUB swipe stays static until release and cancellation keeps its position", async ({ page }, info) => {
   test.skip(info.project.name !== "android", "Touch gesture");
   await openEpub(page);
   const before = (await saved(page)).cfi;
@@ -334,7 +388,11 @@ test("mobile manual swipe prepares a page and completes on release", async ({ pa
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 20, y }] });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 120, y }] });
+  await expect(page.locator("#reading-surface")).not.toHaveClass(/page-turning/);
   await expect(page.locator(".page-turn-preview")).toHaveCount(1);
+  await expect(page.locator(".page-turn-preview")).toBeHidden();
+  await expect(page.locator(".page-turn-sheet")).toHaveCount(0);
+  await expect(page.locator("#reader-content iframe")).toHaveCount(1);
   expect((await saved(page)).cfi).toBe(before);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(page.locator(".page-turn-preview, .page-turn-snapshot")).toHaveCount(0);
@@ -342,7 +400,10 @@ test("mobile manual swipe prepares a page and completes on release", async ({ pa
   const turned = (await saved(page)).cfi;
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 80, y }] });
+  await expect(page.locator("#reading-surface")).not.toHaveClass(/page-turning/);
   await expect(page.locator(".page-turn-preview")).toHaveCount(1);
+  await expect(page.locator(".page-turn-preview")).toBeHidden();
+  await expect(page.locator(".page-turn-sheet")).toHaveCount(0);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
   await expect(page.locator(".page-turn-preview, .page-turn-snapshot")).toHaveCount(0);
   await expect(page.locator("#next-button")).toBeEnabled();
@@ -387,7 +448,7 @@ for (const format of ["epub", "pdf"] as const) test(`${format} selection can cop
   await expect(page.locator("#dictionary-wordreference")).toHaveAttribute("href", /enes/);
   await page.locator("#dictionary-source").selectOption("wikipedia");
   await expect(page.locator("#dictionary-content")).toContainText("Un resumen enciclopédico en español.");
-  await page.context().setOffline(true);
+  await setTestOffline(page,true);
   await target.evaluate(select);
   await expect(page.locator("#selection-dictionary")).toBeHidden();
 });

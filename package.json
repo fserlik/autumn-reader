@@ -5,8 +5,8 @@
   "description": "Desktop book reader",
   "scripts": {
     "test": "vitest run",
-    "test:backend": "npx --yes deno test --allow-env --config supabase/functions/deno.json supabase/functions/book-storage/handler_test.ts supabase/functions/translate-text/handler_test.ts supabase/functions/ai-speech/handler_test.ts supabase/functions/ai-speech/pdf-validator_test.ts supabase/functions/billing-checkout/handler_test.ts supabase/functions/billing-portal/handler_test.ts supabase/functions/lemonsqueezy-webhook/handler_test.ts supabase/functions/r2-orphan-collector/handler_test.ts",
-    "check:backend": "npx --yes deno check --config supabase/functions/deno.json supabase/functions/book-storage/index.ts supabase/functions/translate-text/index.ts supabase/functions/ai-speech/index.ts supabase/functions/billing-checkout/index.ts supabase/functions/billing-portal/index.ts supabase/functions/lemonsqueezy-webhook/index.ts supabase/functions/r2-orphan-collector/index.ts",
+    "test:backend": "npx --yes deno test --allow-env --config supabase/functions/deno.json supabase/functions/book-storage/handler_test.ts supabase/functions/translate-text/handler_test.ts supabase/functions/billing-checkout/handler_test.ts supabase/functions/billing-portal/handler_test.ts supabase/functions/lemonsqueezy-webhook/handler_test.ts supabase/functions/r2-orphan-collector/handler_test.ts",
+    "check:backend": "npx --yes deno check --config supabase/functions/deno.json supabase/functions/book-storage/index.ts supabase/functions/translate-text/index.ts supabase/functions/billing-checkout/index.ts supabase/functions/billing-portal/index.ts supabase/functions/lemonsqueezy-webhook/index.ts supabase/functions/r2-orphan-collector/index.ts",
     "verify:billing-config": "node scripts/verify-lemonsqueezy-config.mjs",
     "cloud:csp": "node scripts/configure-cloud-csp.mjs",
     "dev": "vite",
@@ -39,6 +39,7 @@
     "@playwright/test": "^1.63.0",
     "@tauri-apps/cli": "^2.8.5",
     "fake-indexeddb": "^6.2.5",
+    "supabase": "^3.1.0",
     "typescript": "^5.9.2",
     "vite": "^7.1.12",
     "vitest": "^5.0.2"

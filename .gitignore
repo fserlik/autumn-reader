@@ -5,6 +5,7 @@ test-results/
 playwright-report/
 src-tauri/target/
 src-tauri/gen/android/app/src/main/jniLibs/
+reports/
 *.log
 .env*
 src-tauri/tauri.cloud.conf.json
@@ -29,3 +30,14 @@ src-tauri/gen/schemas/
 /docs/cloud-architecture.md
 /docs/PREMIUM_AI_SPEECH.md
 /docs/google-auth.md
+/progreso.md
+/AGENTS.md
+/docs/production-storage-quota-rollout.md
+/docs/production-ai-speech-retirement.md
+/supabase/manual/
+/scripts/build-android-play.ps1
+/scripts/diagnose-windows-portable.ps1
+/scripts/show-android-upload-password.ps1
+/scripts/test-book-storage-staging.ps1
+/scripts/test-book-storage-staging-idempotency.ps1
+/debug/

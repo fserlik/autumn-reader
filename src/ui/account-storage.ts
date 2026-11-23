@@ -12,10 +12,10 @@ import { accountIcon } from "./account-icons";
 import { connectivity } from "../services/connectivity";
 
 export const formatBytes = (bytes: number): string => {
-  const mib = bytes / 1048576;
-  return mib >= 1024
-    ? `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(mib / 1024)} GB`
-    : `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(mib)} MB`;
+  const mb = bytes / 1_000_000;
+  return mb >= 1_000
+    ? `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(mb / 1_000)} GB`
+    : `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(mb)} MB`;
 };
 
 export function mountAccountStorage(

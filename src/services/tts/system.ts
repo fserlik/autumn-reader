@@ -48,6 +48,7 @@ export async function nativeDeviceVoices(): Promise<TtsVoice[]> {
 export async function nativeSpeak(request: TtsSpeakRequest): Promise<"done" | "stopped"> {
   const result = await invoke<{ status?: string }>("native_tts_speak", {
     text: request.text, voiceUri: request.voiceUri, language: request.language, rate: request.rate, pitch: request.pitch ?? 1,
+    volume: request.volume ?? 1,
   });
   return result.status === "done" ? "done" : "stopped";
 }

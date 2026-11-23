@@ -51,6 +51,7 @@ beforeAll(async () => {
     "202610180001_premium_entitlements.sql",
     "202610180002_service_quotas.sql",
     "202610180003_provider_controls_billing_audit_and_r2_gc.sql",
+    "202611180001_cloud_storage_tiers_and_local_tts.sql",
   ]) {
     try { await db.exec(migration(name)); }
     catch (error) { throw new Error(`Migration ${name}: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
@@ -59,8 +60,7 @@ beforeAll(async () => {
 }, 40000);
 afterAll(async () => db.close());
 
-async function asUser<T>(owner: string, fn: () => Promise<T>): Promise<T> {
-  const session = randomUUID();
+async function asUser<T>(owner: string, fn: () => Promise<T>, session = randomUUID()): Promise<T> {
   await db.exec("set role authenticated");
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
   await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:owner,session_id:session})]);
@@ -83,9 +83,14 @@ async function prepare(owner: string, number: number, bytes: number) {
 
 test("public catalog exposes only Free and Premium while historical rows remain internal", async () => {
   await addBooks(a,55,100);
+  const tiers=(await db.query<{code:string;cloud_bytes:number;cloud_tts_monthly_characters:number}>(
+    "select code,cloud_bytes,cloud_tts_monthly_characters from private.access_tiers order by code")).rows;
+  expect(tiers.map(tier=>[tier.code,Number(tier.cloud_bytes),tier.cloud_tts_monthly_characters])).toEqual([
+    ["free",500000000,0],["premium",10000000000,0],
+  ]);
   const catalog=(await db.query<{code:string;cloud_bytes:number;max_devices:number|null}>("select code,cloud_bytes,max_devices from private.plan_catalog order by cloud_bytes")).rows;
   expect(catalog.map(p=>[p.code,Number(p.cloud_bytes),p.max_devices])).toEqual([
-    ["free",1073741824,2],["plus",5368709120,null],["pro",21474836480,null],["premium",26843545600,null],
+    ["free",500000000,2],["plus",10000000000,null],["pro",10000000000,null],["premium",10000000000,null],
   ]);
   expect((await db.query<{count:number}>("select count(*)::integer as count from public.user_books where user_id=$1 and deleted_at is null",[a])).rows[0].count).toBe(55);
   await asUser(a,async()=>{
@@ -94,21 +99,52 @@ test("public catalog exposes only Free and Premium while historical rows remain 
     expect(publicCatalog.map(plan=>plan.code)).toEqual(["free","premium"]);
     expect(publicCatalog[1].lifetime_usd_cents).toBe(11999);
     const usage=(await db.query<{value:Record<string,number|string>}>("select public.library_quota() as value")).rows[0].value;
-    expect(usage).toMatchObject({used_books:55,used_bytes:5500,max_bytes:1073741824,plan:"free"});
+    expect(usage).toMatchObject({used_books:55,used_bytes:5500,max_bytes:500000000,plan:"free"});
     expect(usage).not.toHaveProperty("max_books");
     const entitlements=(await db.query<{value:Record<string,unknown>}>("select public.get_user_entitlements() as value")).rows[0].value;
-    expect(entitlements).toMatchObject({plan:"free",cloudStorageBytes:1073741824,maxDevices:2,sync:true,offline:true,notesAndHighlights:true});
+    expect(entitlements).toMatchObject({plan:"free",cloudStorageBytes:500000000,maxDevices:2,sync:true,offline:true,notesAndHighlights:true});
     await expect(db.exec("update private.subscriptions set plan='pro'")).rejects.toThrow();
   });
 });
 
 test("Free reserves by bytes only; valid pending bytes count, expired bytes do not",async()=>{
   const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
-  await addBooks(owner,51,20_000_000);
+  await addBooks(owner,23,20_000_000);
   const first=await prepare(owner,2001,30_000_000);
   await expect(prepare(owner,2002,30_000_000)).rejects.toThrow("storage_limit");
   await db.query("update private.upload_intents set expires_at=now()-interval '1 minute' where id=$1",[first.id]);
   await prepare(owner,2002,30_000_000);
+});
+
+test("Premium accepts reservations up to exactly 10 GB and rejects the next byte",async()=>{
+  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
+  await db.query("insert into private.subscriptions(user_id,provider,plan,status) values($1,'manual','plus','active')",[owner]);
+  const session=randomUUID();
+  await asUser(owner,async()=>db.query("select public.register_device($1,$2,'windows','Quota test')",[randomUUID(),randomUUID()]),session);
+  // Production caps a cloud book at 32 MiB per file, so model the near-limit
+  // account using valid existing rows rather than bypassing that constraint.
+  const usedBytes=298*32*1024*1024;
+  const finalReservation=10_000_000_000-usedBytes;
+  await addBooks(owner,298,32*1024*1024);
+  await prepare(owner,2101,finalReservation);
+  await expect(prepare(owner,2102,1)).rejects.toThrow("storage_limit");
+  const usage=await asUser(owner,async()=>(await db.query<{usage:{used_bytes:number;reserved_bytes:number;max_bytes:number}}>("select public.library_quota() as usage")).rows[0].usage,session);
+  expect(usage).toMatchObject({used_bytes:usedBytes,reserved_bytes:finalReservation,max_bytes:10_000_000_000});
+});
+
+test("concurrent Free reservations serialize against the 500 MB tier limit",async()=>{
+  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
+  const usedBytes=14*32*1024*1024;
+  await addBooks(owner,14,32*1024*1024);
+  const outcomes=await Promise.allSettled([prepare(owner,2201,20_000_000),prepare(owner,2202,20_000_000)]);
+  expect(outcomes.filter(result=>result.status==="fulfilled")).toHaveLength(1);
+  expect(outcomes.filter(result=>result.status==="rejected")).toHaveLength(1);
+  const pending=(await db.query<{count:number;bytes:number}>(
+    "select count(*)::integer as count,coalesce(sum(file_size),0)::bigint as bytes from private.upload_intents where user_id=$1 and completed_at is null and expires_at>now()",
+    [owner],
+  )).rows[0];
+  expect(pending).toMatchObject({count:1,bytes:20_000_000});
+  expect(usedBytes+Number(pending.bytes)).toBeLessThanOrEqual(500_000_000);
 });
 
 test("downgrade preserves existing over-quota books and downloads but blocks new cloud uploads",async()=>{
@@ -297,70 +333,6 @@ test("authenticated clients cannot mutate subscriptions or call the billing writ
       'lemonsqueezy','evt_attack','subscription.updated',now(),$1,'ls_customer_attack','ls_subscription_attack','pro','annual','active',now(),now()+interval '1 year',false
     )`,[owner])).rejects.toThrow();
     await expect(db.query("insert into private.subscriptions(user_id,provider,plan,status) values($1,'manual','pro','active')",[owner])).rejects.toThrow();
-  });
-});
-
-test("AI speech grants the same 25,000-character UTC allowance to every Premium source",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]); await addBooks(owner,1,100);
-  const book=(await db.query<{book_id:string}>("select book_id from public.user_books where user_id=$1",[owner])).rows[0].book_id;
-  await db.exec("set role service_role");
-  try {
-    await expect(db.query("select public.reserve_ai_speech($1,$2,$3,$3,'page-1','Lucia','es-ES',1,120,10,160,10000000,90)",[owner,book,"a".repeat(64)])).rejects.toThrow("subscription_required");
-    await db.query(`insert into private.subscriptions(user_id,provider,plan,status,billing_period,current_period_start,current_period_end)
-      values($1,'manual','plus','active','annual',now()-interval '2 months',now()+interval '10 months')`,[owner]);
-    let usage=(await db.query<{value:{includedCharacters:number;remainingCharacters:number} }>("select public.ai_speech_usage_for_user($1,10000000) as value",[owner])).rows[0].value;
-    expect(usage.includedCharacters).toBe(25000); expect(usage.remainingCharacters).toBe(25000);
-    await db.query("update private.subscriptions set plan='pro' where user_id=$1",[owner]);
-    usage=(await db.query<{value:{includedCharacters:number;remainingCharacters:number} }>("select public.ai_speech_usage_for_user($1,10000000) as value",[owner])).rows[0].value;
-    expect(usage.includedCharacters).toBe(25000);
-  } finally { await db.exec("reset role"); }
-});
-
-test("AI speech reservations are idempotent, atomic and release user quota after failure",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]); await addBooks(owner,1,100);
-  const book=(await db.query<{book_id:string}>("select book_id from public.user_books where user_id=$1",[owner])).rows[0].book_id;
-  await db.query(`insert into private.subscriptions(user_id,provider,plan,status,billing_period,current_period_start,current_period_end)
-    values($1,'manual','plus','active','monthly',now(),now()+interval '1 month')`,[owner]);
-  await db.exec("set role service_role");
-  try {
-    const key="b".repeat(64),args=[owner,book,key,"c".repeat(64),"page-1","Lucia","es-ES",1,3000,250,48000,10000000,90];
-    const first=(await db.query<{value:{outcome:string;generationId:string} }>("select public.reserve_ai_speech($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) as value",args)).rows[0].value;
-    const repeat=(await db.query<{value:{outcome:string;generationId:string} }>("select public.reserve_ai_speech($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) as value",args)).rows[0].value;
-    expect(first.outcome).toBe("reserved"); expect(repeat).toEqual({outcome:"pending",generationId:first.generationId});
-    expect((await db.query<{count:number}>("select count(*)::integer as count from private.ai_speech_generations where user_id=$1",[owner])).rows[0].count).toBe(1);
-    await db.query("select public.fail_ai_speech($1,$2,'provider_unavailable',false)",[owner,first.generationId]);
-    const usage=(await db.query<{value:{usedCharacters:number} }>("select public.ai_speech_usage_for_user($1,10000000) as value",[owner])).rows[0].value;
-    expect(usage.usedCharacters).toBe(0);
-  } finally { await db.exec("reset role"); }
-});
-
-test("AI speech global budget pauses new generation and clients cannot mutate accounting",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]); await addBooks(owner,1,100);
-  const book=(await db.query<{book_id:string}>("select book_id from public.user_books where user_id=$1",[owner])).rows[0].book_id;
-  await db.query(`insert into private.subscriptions(user_id,provider,plan,status,billing_period,current_period_start,current_period_end)
-    values($1,'manual','pro','active','monthly',now(),now()+interval '1 month')`,[owner]);
-  await db.exec("set role service_role");
-  try {
-    expect(Number((await db.query<{value:number}>(
-      "select public.effective_service_budget('amazon_polly_neural',20000000) value"
-    )).rows[0].value)).toBe(10000000);
-    expect(Number((await db.query<{value:number}>(
-      "select public.effective_service_budget('deepl',5000000) value"
-    )).rows[0].value)).toBe(0);
-    const first=(await db.query<{value:{generationId:string} }>("select public.reserve_ai_speech($1,$2,$3,$4,'page-1','Lucia','es-ES',1,10,1,100,100,90) as value",[owner,book,"d".repeat(64),"e".repeat(64)])).rows[0].value;
-    await db.query("select public.mark_ai_speech_generating($1,$2)",[owner,first.generationId]);
-    await db.query("select public.complete_ai_speech($1,$2,$3,null)",[owner,first.generationId,`ai-speech/${owner}/${book}/${"d".repeat(64)}.mp3`]);
-    const blocked=(await db.query<{value:{outcome:string}}>(
-      "select public.reserve_ai_speech($1,$2,$3,$4,'page-2','Lucia','es-ES',1,10,1,1,100,90) as value",
-      [owner,book,"f".repeat(64),"1".repeat(64)])).rows[0].value;
-    expect(blocked).toEqual({outcome:"budget_exhausted"});
-    expect((await db.query<{count:number}>(
-      "select count(*)::integer count from private.ai_speech_admin_alerts where kind='budget_100'"
-    )).rows[0].count).toBeGreaterThan(0);
-  } finally { await db.exec("reset role"); }
-  await asUser(owner,async()=>{
-    await expect(db.query("select * from private.ai_speech_generations")).rejects.toThrow();
-    await expect(db.query("select public.fail_ai_speech($1,$2,'tamper',false)",[owner,randomUUID()])).rejects.toThrow();
   });
 });
 

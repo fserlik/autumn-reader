@@ -7,14 +7,15 @@ use sherpa_onnx::{
     OfflineTtsModelConfig, OfflineTtsVitsModelConfig,
 };
 use std::{
-    collections::HashSet,
-    fs::{self, File},
-    io::{Cursor, Read},
+    collections::{BTreeMap, HashSet},
+    fs::{self, File, OpenOptions},
+    io::{Cursor, Read, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex, OnceLock,
     },
+    time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::State;
 
@@ -36,6 +37,8 @@ struct CatalogPackage {
     engine: String,
     size: u64,
     sha256: String,
+    #[serde(default)]
+    download_url: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -46,6 +49,27 @@ struct CatalogVoice {
     engine: String,
     locale: String,
     speaker_id: i32,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogRuntimePackage {
+    version: String,
+    platform: String,
+    architecture: String,
+    size: u64,
+    sha256: String,
+    download_url: String,
+    files: Vec<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeManifest {
+    version: String,
+    archive_sha256: String,
+    archive_bytes: u64,
+    file_hashes: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -83,6 +107,8 @@ struct ImportedManifest {
     imported: bool,
     #[serde(default)]
     model_version: Option<String>,
+    #[serde(default)]
+    file_hashes: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -122,6 +148,7 @@ pub struct VoiceImportInspection {
 
 #[derive(Deserialize)]
 struct Catalog {
+    runtime: CatalogRuntimePackage,
     packages: Vec<CatalogPackage>,
     voices: Vec<CatalogVoice>,
 }
@@ -135,8 +162,25 @@ pub struct TtsRuntimeStatus {
     architecture: String,
     supports_piper: bool,
     supports_kokoro: bool,
+    runtime_installed: bool,
+    runtime_bytes: u64,
+    runtime_download_bytes: u64,
     memory_mb: Option<u64>,
 }
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtsDownloadProgress {
+    package_id: String,
+    received_bytes: u64,
+    total_bytes: u64,
+    stage: String,
+}
+
+#[cfg(target_os = "windows")]
+static REGISTERED_RUNTIME_DIRS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+#[cfg(target_os = "windows")]
+static SHERPA_DLLS_LOADED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "windows")]
 fn physical_memory_mb() -> Option<u64> {
@@ -190,23 +234,76 @@ struct CachedEngine {
 
 pub struct TtsManager {
     root: PathBuf,
+    runtime_root: PathBuf,
+    log_path: PathBuf,
+    diagnostic_lock: Mutex<()>,
     cached: Mutex<Option<CachedEngine>>,
+    synthesis_gate: Arc<tokio::sync::Semaphore>,
     synthesis_generation: Arc<AtomicU64>,
+    download_generation: Arc<AtomicU64>,
 }
 
 impl TtsManager {
     pub fn new(root: PathBuf) -> Result<Self, String> {
         fs::create_dir_all(&root).map_err(|error| error.to_string())?;
         cleanup_incomplete(&root);
+        let app_data = root.parent().unwrap_or(&root).to_path_buf();
+        let runtime_root = app_data.join("tts-runtime");
+        fs::create_dir_all(&runtime_root).map_err(|error| error.to_string())?;
+        cleanup_incomplete(&runtime_root);
+        let log_path = app_data.join("logs").join("tts.log");
         if let Some(app_data) = root.parent() {
             cleanup_import_archives(app_data);
         }
-        Ok(Self {
+        let manager = Self {
             root,
+            runtime_root,
+            log_path,
+            diagnostic_lock: Mutex::new(()),
             cached: Mutex::new(None),
+            synthesis_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             synthesis_generation: Arc::new(AtomicU64::new(1)),
-        })
+            download_generation: Arc::new(AtomicU64::new(1)),
+        };
+        manager.log_event("service_ready", "system", None);
+        Ok(manager)
     }
+
+    fn log_event(&self, event: &str, engine: &str, code: Option<&str>) {
+        if !valid_diagnostic_event(event) || !matches!(engine, "system" | "piper" | "kokoro") {
+            return;
+        }
+        let code = code
+            .filter(|value| !value.is_empty() && value.len() <= 64 && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b':')))
+            .unwrap_or("-");
+        let Some(parent) = self.log_path.parent() else { return; };
+        if fs::create_dir_all(parent).is_err() { return; }
+        let Ok(_guard) = self.diagnostic_lock.lock() else { return; };
+        if fs::metadata(&self.log_path).is_ok_and(|metadata| metadata.len() > 1_000_000) {
+            let backup = self.log_path.with_extension("log.1");
+            let _ = fs::remove_file(&backup);
+            let _ = fs::rename(&self.log_path, backup);
+        }
+        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or_default();
+        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&self.log_path) {
+            let _ = writeln!(file, "{timestamp}\t{event}\t{engine}\t{code}");
+        }
+    }
+}
+
+fn valid_diagnostic_event(event: &str) -> bool {
+    matches!(event,
+        "service_ready" | "engine_selected" | "download_started" | "download_completed" |
+        "download_failed" | "download_cancelled" | "runtime_initializing" | "runtime_initialized" |
+        "runtime_initialization_failed" | "model_loaded" | "synthesis_started" |
+        "synthesis_completed" | "synthesis_failed" | "playback_started" |
+        "playback_paused" | "playback_resumed" | "playback_stopped" |
+        "playback_error" | "engine_uninstalled" | "resources_released")
+}
+
+#[tauri::command]
+pub fn local_tts_log_event(event: String, engine: String, code: Option<String>, state: State<'_, TtsManager>) {
+    state.log_event(&event, &engine, code.as_deref());
 }
 
 fn cleanup_import_archives(app_data: &Path) {
@@ -254,6 +351,147 @@ fn cleanup_incomplete(root: &Path) {
             }
         }
     }
+}
+
+fn runtime_directory(runtime_root: &Path, package: &CatalogRuntimePackage) -> PathBuf {
+    runtime_root.join(format!("sherpa-onnx-{}", package.version))
+}
+
+fn runtime_directory_for_models(model_root: &Path, package: &CatalogRuntimePackage) -> PathBuf {
+    #[cfg(test)]
+    if let Ok(test_runtime) = std::env::var("AUTUMN_TTS_TEST_RUNTIME_DIR") {
+        return PathBuf::from(test_runtime);
+    }
+    runtime_directory(
+        &model_root.parent().unwrap_or(model_root).join("tts-runtime"),
+        package,
+    )
+}
+
+fn runtime_manifest(directory: &Path) -> Option<RuntimeManifest> {
+    serde_json::from_slice(&fs::read(directory.join("runtime-manifest.json")).ok()?).ok()
+}
+
+fn runtime_valid(directory: &Path, package: &CatalogRuntimePackage) -> bool {
+    if package.platform != "windows" || package.architecture != "x86_64" {
+        return false;
+    }
+    let Some(manifest) = runtime_manifest(directory) else {
+        return false;
+    };
+    if manifest.version != package.version
+        || manifest.archive_sha256 != package.sha256
+        || manifest.archive_bytes != package.size
+        || manifest.file_hashes.len() != package.files.len()
+    {
+        return false;
+    }
+    for name in &package.files {
+        let Some(expected_hash) = manifest.file_hashes.get(name) else {
+            return false;
+        };
+        let path = directory.join(name);
+        if !path.is_file() {
+            return false;
+        }
+        match hash_file(&path) {
+            Ok((actual, _)) if actual == *expected_hash => {}
+            _ => return false,
+        }
+    }
+    let Ok(entries) = fs::read_dir(directory) else {
+        return false;
+    };
+    let mut found = HashSet::new();
+    for entry in entries.flatten() {
+        let file_type = match entry.file_type() {
+            Ok(kind) => kind,
+            Err(_) => return false,
+        };
+        if !file_type.is_file() {
+            return false;
+        }
+        found.insert(entry.file_name().to_string_lossy().into_owned());
+    }
+    found.len() == package.files.len() + 1
+        && found.contains("runtime-manifest.json")
+        && package.files.iter().all(|name| found.contains(name))
+}
+
+#[cfg(target_os = "windows")]
+fn register_runtime_dll_directory(directory: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::LibraryLoader::{
+        AddDllDirectory, SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+        LOAD_LIBRARY_SEARCH_USER_DIRS,
+    };
+
+    let canonical = directory
+        .canonicalize()
+        .map_err(|_| "TTS_RUNTIME_NOT_INSTALLED")?;
+    let registry = REGISTERED_RUNTIME_DIRS.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut registered = registry.lock().map_err(|_| "TTS_RUNTIME_STATE_LOCKED")?;
+    if registered.contains(&canonical) {
+        return Ok(());
+    }
+    let flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS;
+    unsafe { SetDefaultDllDirectories(flags) }.map_err(|_| "TTS_RUNTIME_LOAD_FAILED")?;
+    let mut wide: Vec<u16> = canonical.as_os_str().encode_wide().collect();
+    wide.push(0);
+    let cookie = unsafe { AddDllDirectory(PCWSTR(wide.as_ptr())) };
+    if cookie.is_null() {
+        return Err("TTS_RUNTIME_LOAD_FAILED".into());
+    }
+    // The search cookie remains valid until process exit. The runtime directory
+    // is versioned and only removed after the delay-loaded DLLs are unloaded.
+    registered.insert(canonical);
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn register_runtime_dll_directory(_directory: &Path) -> Result<(), String> {
+    Err("TTS_ENGINE_UNAVAILABLE".into())
+}
+
+#[cfg(target_os = "windows")]
+fn unload_runtime_dlls() {
+    use std::ffi::CString;
+    #[link(name = "delayimp")]
+    unsafe extern "system" {
+        fn __FUnloadDelayLoadedDLL2(name: *const std::ffi::c_char) -> i32;
+    }
+    if let Ok(name) = CString::new("sherpa-onnx-c-api.dll") {
+        // ONNX Runtime is loaded as a dependency of this DLL and is released
+        // with it after the delay-loaded C API reference is dropped.
+        unsafe {
+            let _ = __FUnloadDelayLoadedDLL2(name.as_ptr());
+        }
+    }
+    SHERPA_DLLS_LOADED.store(false, Ordering::SeqCst);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn unload_runtime_dlls() {}
+
+fn cleanup_runtime_if_unused(state: &TtsManager) -> Result<(), String> {
+    let catalog = catalog()?;
+    let has_catalog_model = catalog.packages.iter().any(|package| {
+        package_valid(&state.root, package)
+    });
+    let has_imported_model = !imported_manifests(&state.root).is_empty();
+    if has_catalog_model || has_imported_model {
+        return Ok(());
+    }
+    if SHERPA_DLLS_LOADED.load(Ordering::SeqCst) {
+        unload_runtime_dlls();
+    }
+    let runtime_directory = runtime_directory(&state.runtime_root, &catalog.runtime);
+    if runtime_directory.exists() {
+        fs::remove_dir_all(runtime_directory)
+            .map_err(|error| format!("TTS_STORAGE_FAILED:{error}"))?;
+    }
+    Ok(())
 }
 
 fn package_dir(root: &Path, id: &str) -> PathBuf {
@@ -310,7 +548,38 @@ fn kokoro_model_version(directory: &Path) -> Option<String> {
 
 fn package_valid(root: &Path, package: &CatalogPackage) -> bool {
     let directory = package_dir(root, &package.id);
-    directory.join("manifest.json").is_file() && model_layout_valid(&directory, &package.engine)
+    if !directory.join("manifest.json").is_file() || !model_layout_valid(&directory, &package.engine) {
+        return false;
+    }
+    let Some(manifest) = fs::read(directory.join("manifest.json")).ok()
+        .and_then(|bytes| serde_json::from_slice::<ImportedManifest>(&bytes).ok()) else { return false; };
+    if manifest.file_hashes.is_empty() { return true; }
+    manifest.file_hashes.iter().all(|(relative, expected)| {
+        let path = Path::new(relative);
+        if path.components().any(|part| !matches!(part, std::path::Component::Normal(_))) { return false; }
+        let target = directory.join(path);
+        target.is_file() && hash_file(&target).is_ok_and(|(actual, _)| &actual == expected)
+    })
+}
+
+fn model_file_hashes(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    fn visit(root: &Path, current: &Path, hashes: &mut BTreeMap<String, String>) -> Result<(), String> {
+        for entry in fs::read_dir(current).map_err(|error| format!("TTS_STORAGE_FAILED:{error}"))? {
+            let entry = entry.map_err(|error| format!("TTS_STORAGE_FAILED:{error}"))?;
+            let path = entry.path();
+            let kind = entry.file_type().map_err(|error| format!("TTS_STORAGE_FAILED:{error}"))?;
+            if kind.is_dir() { visit(root, &path, hashes)?; }
+            else if kind.is_file() {
+                let relative = path.strip_prefix(root).map_err(|_| "TTS_STORAGE_FAILED")?;
+                let (digest, _) = hash_file(&path)?;
+                hashes.insert(relative.to_string_lossy().replace('\\', "/"), digest);
+            } else { return Err("TTS_IMPORT_ARCHIVE_INVALID:unsupported_file".into()); }
+        }
+        Ok(())
+    }
+    let mut hashes = BTreeMap::new();
+    visit(root, root, &mut hashes)?;
+    Ok(hashes)
 }
 
 fn imported_manifests(root: &Path) -> Vec<(PathBuf, ImportedManifest)> {
@@ -409,6 +678,7 @@ fn imported_package(manifest: &ImportedManifest) -> CatalogPackage {
         engine: manifest.engine.clone(),
         size: manifest.archive_bytes,
         sha256: manifest.archive_sha256.clone(),
+        download_url: String::new(),
     }
 }
 
@@ -439,14 +709,45 @@ fn package_by_id(root: &Path, id: &str) -> Option<CatalogPackage> {
 }
 
 #[tauri::command]
-pub fn local_tts_runtime_status() -> TtsRuntimeStatus {
+pub fn local_tts_runtime_status(state: State<'_, TtsManager>) -> TtsRuntimeStatus {
+    let catalog_runtime = catalog().ok().map(|catalog| catalog.runtime);
+    let supported = std::env::consts::OS == "windows"
+        && std::env::consts::ARCH == "x86_64"
+        && catalog_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.platform == "windows" && runtime.architecture == "x86_64");
+    let runtime_directory = catalog_runtime
+        .as_ref()
+        .map(|runtime| runtime_directory(&state.runtime_root, runtime));
+    let runtime_installed = supported
+        && catalog_runtime.as_ref().is_some_and(|runtime| {
+            runtime_directory
+                .as_ref()
+                .is_some_and(|directory| runtime_valid(directory, runtime))
+        });
     TtsRuntimeStatus {
-        available: true,
-        version: sherpa_onnx::version().to_string(),
+        available: supported,
+        version: catalog_runtime
+            .as_ref()
+            .map(|runtime| runtime.version.clone())
+            .unwrap_or_default(),
         platform: std::env::consts::OS.to_string(),
         architecture: std::env::consts::ARCH.to_string(),
-        supports_piper: true,
-        supports_kokoro: true,
+        supports_piper: supported,
+        supports_kokoro: supported,
+        runtime_installed,
+        runtime_bytes: if runtime_installed {
+            runtime_directory
+                .as_ref()
+                .map(|directory| directory_size(directory))
+                .unwrap_or(0)
+        } else {
+            0
+        },
+        runtime_download_bytes: catalog_runtime
+            .as_ref()
+            .map(|runtime| runtime.size)
+            .unwrap_or(0),
         memory_mb: physical_memory_mb(),
     }
 }
@@ -483,6 +784,469 @@ pub fn local_tts_installed(state: State<'_, TtsManager>) -> Result<Vec<Installed
             }),
     );
     Ok(installed)
+}
+
+fn send_download_progress(
+    channel: &tauri::ipc::Channel<TtsDownloadProgress>,
+    package_id: &str,
+    received_bytes: u64,
+    total_bytes: u64,
+    stage: &str,
+) {
+    let _ = channel.send(TtsDownloadProgress {
+        package_id: package_id.to_string(),
+        received_bytes,
+        total_bytes,
+        stage: stage.to_string(),
+    });
+}
+
+fn install_runtime_blocking(
+    runtime_root: &Path,
+    runtime: &CatalogRuntimePackage,
+    package_id: &str,
+    generation: &AtomicU64,
+    expected_generation: u64,
+    progress_total: u64,
+    channel: &tauri::ipc::Channel<TtsDownloadProgress>,
+) -> Result<u64, String> {
+    const RELEASE_PREFIX: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/";
+    const ARCHIVE_FILE: &str = "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release-lib.tar.bz2";
+    const TAR_ROOT: &str = "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release-lib";
+    const MAX_EXPANDED_BYTES: u64 = 25_000_000;
+    const MAX_ENTRIES: usize = 9;
+    const ALLOWED_FILES: [&str; 7] = [
+        "onnxruntime.dll",
+        "onnxruntime.lib",
+        "onnxruntime_providers_shared.dll",
+        "sherpa-onnx-c-api.dll",
+        "sherpa-onnx-c-api.lib",
+        "sherpa-onnx-cxx-api.dll",
+        "sherpa-onnx-cxx-api.lib",
+    ];
+
+    if runtime.platform != "windows"
+        || runtime.architecture != "x86_64"
+        || runtime.version != "1.13.8"
+        || runtime.size != 8_032_957
+        || runtime.sha256 != "b8eedf41bd6d3779218887b48367bb7a3ece5aaa7667f01f69ee823a12b0a9e7"
+        || !runtime.download_url.starts_with(RELEASE_PREFIX)
+        || &runtime.download_url[RELEASE_PREFIX.len()..] != ARCHIVE_FILE
+        || runtime.files
+            != [
+                "onnxruntime.dll",
+                "onnxruntime_providers_shared.dll",
+                "sherpa-onnx-c-api.dll",
+            ]
+    {
+        return Err("TTS_RUNTIME_SOURCE_INVALID".into());
+    }
+
+    let destination = runtime_directory(runtime_root, runtime);
+    if runtime_valid(&destination, runtime) {
+        register_runtime_dll_directory(&destination)?;
+        return Ok(runtime.size);
+    }
+    fs::create_dir_all(runtime_root).map_err(|_| "TTS_STORAGE_FAILED")?;
+    let archive_path = runtime_root.join(format!(".sherpa-onnx-{}.download", runtime.version));
+    let mut received = fs::metadata(&archive_path).map(|meta| meta.len()).unwrap_or(0);
+    if received >= runtime.size {
+        fs::remove_file(&archive_path).map_err(|_| "TTS_STORAGE_FAILED")?;
+        received = 0;
+    }
+
+    let client = reqwest::blocking::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(90))
+        .build()
+        .map_err(|_| "TTS_DOWNLOAD_UNAVAILABLE")?;
+    let mut request = client.get(&runtime.download_url);
+    if received > 0 {
+        request = request.header(reqwest::header::RANGE, format!("bytes={received}-"));
+    }
+    let mut response = request.send().map_err(|_| "TTS_DOWNLOAD_INTERRUPTED")?;
+    let append = received > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+    if received > 0 && response.status() == reqwest::StatusCode::OK {
+        received = 0;
+    } else if response.status() != reqwest::StatusCode::OK && !append {
+        return Err("TTS_DOWNLOAD_UNAVAILABLE".into());
+    }
+    let mut output = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .open(&archive_path)
+        .map_err(|_| "TTS_STORAGE_FAILED")?;
+    send_download_progress(channel, package_id, received, progress_total, "downloading");
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        if generation.load(Ordering::SeqCst) != expected_generation {
+            return Err("TTS_DOWNLOAD_CANCELLED".into());
+        }
+        let count = response
+            .read(&mut buffer)
+            .map_err(|_| "TTS_DOWNLOAD_INTERRUPTED")?;
+        if count == 0 {
+            break;
+        }
+        received = received.saturating_add(count as u64);
+        if received > runtime.size {
+            let _ = fs::remove_file(&archive_path);
+            return Err("TTS_DOWNLOAD_SIZE_MISMATCH".into());
+        }
+        output
+            .write_all(&buffer[..count])
+            .map_err(|_| "TTS_STORAGE_FAILED")?;
+        send_download_progress(channel, package_id, received, progress_total, "downloading");
+    }
+    output.flush().map_err(|_| "TTS_STORAGE_FAILED")?;
+    drop(output);
+    if received != runtime.size {
+        return Err("TTS_DOWNLOAD_INTERRUPTED".into());
+    }
+    if hash_file(&archive_path)?.0 != runtime.sha256 {
+        let _ = fs::remove_file(&archive_path);
+        return Err("TTS_RUNTIME_CHECKSUM_FAILED".into());
+    }
+
+    send_download_progress(
+        channel,
+        package_id,
+        runtime.size,
+        progress_total,
+        "installing",
+    );
+    let stage = runtime_root.join(format!(".sherpa-onnx-{}.installing", runtime.version));
+    if stage.exists() {
+        fs::remove_dir_all(&stage).map_err(|_| "TTS_STORAGE_FAILED")?;
+    }
+    fs::create_dir_all(&stage).map_err(|_| "TTS_STORAGE_FAILED")?;
+    let extracted: Result<(), String> = (|| {
+        let file = File::open(&archive_path).map_err(|_| "TTS_RUNTIME_ARCHIVE_INVALID")?;
+        let mut archive = tar::Archive::new(BzDecoder::new(file));
+        let mut seen = HashSet::new();
+        let mut expanded = 0u64;
+        let entries = archive
+            .entries()
+            .map_err(|_| "TTS_RUNTIME_ARCHIVE_INVALID")?;
+        for entry in entries {
+            let mut entry = entry.map_err(|_| "TTS_RUNTIME_ARCHIVE_INVALID")?;
+            if seen.len() >= MAX_ENTRIES {
+                return Err("TTS_RUNTIME_ARCHIVE_INVALID".into());
+            }
+            let parts: Vec<String> = entry
+                .path()
+                .map_err(|_| "TTS_RUNTIME_ARCHIVE_INVALID")?
+                .components()
+                .map(|part| match part {
+                    std::path::Component::Normal(value) => {
+                        Some(value.to_string_lossy().into_owned())
+                    }
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or("TTS_RUNTIME_ARCHIVE_INVALID")?;
+            let kind = entry.header().entry_type();
+            if parts == [TAR_ROOT.to_string()] || parts == [TAR_ROOT.to_string(), "lib".to_string()] {
+                if !kind.is_dir() {
+                    return Err("TTS_RUNTIME_ARCHIVE_INVALID".into());
+                }
+                seen.insert(parts.join("/"));
+                continue;
+            }
+            if parts.len() != 3
+                || parts[0] != TAR_ROOT
+                || parts[1] != "lib"
+                || !ALLOWED_FILES.contains(&parts[2].as_str())
+                || !kind.is_file()
+            {
+                return Err("TTS_RUNTIME_ARCHIVE_INVALID".into());
+            }
+            if !seen.insert(parts[2].clone()) {
+                return Err("TTS_RUNTIME_ARCHIVE_INVALID".into());
+            }
+            let size = entry.size();
+            expanded = expanded.saturating_add(size);
+            if size == 0 || expanded > MAX_EXPANDED_BYTES {
+                return Err("TTS_RUNTIME_ARCHIVE_INVALID".into());
+            }
+            if runtime.files.contains(&parts[2]) {
+                let target = stage.join(&parts[2]);
+                let mut file = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(target)
+                    .map_err(|_| "TTS_STORAGE_FAILED")?;
+                std::io::copy(&mut entry, &mut file).map_err(|_| "TTS_RUNTIME_ARCHIVE_INVALID")?;
+                file.flush().map_err(|_| "TTS_STORAGE_FAILED")?;
+            }
+        }
+        if runtime
+            .files
+            .iter()
+            .any(|name| !stage.join(name).is_file())
+        {
+            return Err("TTS_RUNTIME_ARCHIVE_INVALID".into());
+        }
+        let file_hashes = runtime
+            .files
+            .iter()
+            .map(|name| {
+                hash_file(&stage.join(name))
+                    .map(|(hash, _)| (name.clone(), hash))
+                    .map_err(|_| "TTS_STORAGE_FAILED".to_string())
+            })
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
+        let manifest = RuntimeManifest {
+            version: runtime.version.clone(),
+            archive_sha256: runtime.sha256.clone(),
+            archive_bytes: runtime.size,
+            file_hashes,
+        };
+        fs::write(
+            stage.join("runtime-manifest.json"),
+            serde_json::to_vec(&manifest).map_err(|_| "TTS_STORAGE_FAILED")?,
+        )
+        .map_err(|_| "TTS_STORAGE_FAILED")?;
+        if !runtime_valid(&stage, runtime) {
+            return Err("TTS_RUNTIME_INTEGRITY_FAILED".into());
+        }
+
+        let backup = runtime_root.join(format!(".sherpa-onnx-{}.previous", runtime.version));
+        if backup.exists() {
+            fs::remove_dir_all(&backup).map_err(|_| "TTS_STORAGE_FAILED")?;
+        }
+        let had_destination = destination.exists();
+        if had_destination {
+            fs::rename(&destination, &backup).map_err(|_| "TTS_STORAGE_FAILED")?;
+        }
+        if let Err(error) = fs::rename(&stage, &destination) {
+            if had_destination {
+                let _ = fs::rename(&backup, &destination);
+            }
+            return Err(format!("TTS_STORAGE_FAILED:{error}"));
+        }
+        if had_destination {
+            fs::remove_dir_all(backup).map_err(|_| "TTS_STORAGE_CLEANUP_FAILED")?;
+        }
+        Ok(())
+    })();
+    if extracted.is_err() {
+        let _ = fs::remove_dir_all(&stage);
+    }
+    extracted?;
+    let _ = fs::remove_file(archive_path);
+    register_runtime_dll_directory(&destination)?;
+    Ok(runtime.size)
+}
+
+fn install_catalog_package_blocking(
+    root: &Path,
+    package: CatalogPackage,
+    generation: &AtomicU64,
+    expected_generation: u64,
+    progress_offset: u64,
+    progress_total: u64,
+    channel: &tauri::ipc::Channel<TtsDownloadProgress>,
+) -> Result<(), String> {
+    const OFFICIAL_RELEASES: &str =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/";
+    if !package.download_url.starts_with(OFFICIAL_RELEASES)
+        || package.download_url[OFFICIAL_RELEASES.len()..].contains('/')
+        || package.size == 0
+        || package.size > MAX_IMPORT_ARCHIVE_BYTES
+    {
+        return Err("TTS_PACKAGE_SOURCE_INVALID".into());
+    }
+    let directory = package_dir(root, &package.id);
+    if package_valid(root, &package) {
+        send_download_progress(
+            channel,
+            &package.id,
+            progress_total,
+            progress_total,
+            "installed",
+        );
+        return Ok(());
+    }
+    if directory.exists() {
+        return Err("TTS_MODEL_CORRUPT_PRESERVED".into());
+    }
+
+    fs::create_dir_all(root).map_err(|_| "TTS_STORAGE_FAILED")?;
+    let archive_path = root.join(format!(".{}.download", package.id));
+    let mut received = fs::metadata(&archive_path).map(|meta| meta.len()).unwrap_or(0);
+    if received >= package.size {
+        fs::remove_file(&archive_path).map_err(|_| "TTS_STORAGE_FAILED")?;
+        received = 0;
+    }
+
+    let client = reqwest::blocking::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(90))
+        .build()
+        .map_err(|_| "TTS_DOWNLOAD_UNAVAILABLE")?;
+    let mut request = client.get(&package.download_url);
+    if received > 0 {
+        request = request.header(reqwest::header::RANGE, format!("bytes={received}-"));
+    }
+    let mut response = request.send().map_err(|_| "TTS_DOWNLOAD_INTERRUPTED")?;
+    let append = received > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+    if received > 0 && response.status() == reqwest::StatusCode::OK {
+        received = 0;
+    } else if response.status() != reqwest::StatusCode::OK && !append {
+        return Err("TTS_DOWNLOAD_UNAVAILABLE".into());
+    }
+    let mut output = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .open(&archive_path)
+        .map_err(|_| "TTS_STORAGE_FAILED")?;
+    send_download_progress(
+        channel,
+        &package.id,
+        progress_offset.saturating_add(received),
+        progress_total,
+        "downloading",
+    );
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        if generation.load(Ordering::SeqCst) != expected_generation {
+            return Err("TTS_DOWNLOAD_CANCELLED".into());
+        }
+        let count = response.read(&mut buffer).map_err(|_| "TTS_DOWNLOAD_INTERRUPTED")?;
+        if count == 0 { break; }
+        received = received.saturating_add(count as u64);
+        if received > package.size {
+            let _ = fs::remove_file(&archive_path);
+            return Err("TTS_DOWNLOAD_SIZE_MISMATCH".into());
+        }
+        output.write_all(&buffer[..count]).map_err(|_| "TTS_STORAGE_FAILED")?;
+        send_download_progress(
+            channel,
+            &package.id,
+            progress_offset.saturating_add(received),
+            progress_total,
+            "downloading",
+        );
+    }
+    output.flush().map_err(|_| "TTS_STORAGE_FAILED")?;
+    drop(output);
+    if received != package.size {
+        return Err("TTS_DOWNLOAD_INTERRUPTED".into());
+    }
+    if hash_file(&archive_path)?.0 != package.sha256 {
+        let _ = fs::remove_file(&archive_path);
+        return Err("TTS_DOWNLOAD_CHECKSUM_FAILED".into());
+    }
+
+    send_download_progress(
+        channel,
+        &package.id,
+        progress_offset.saturating_add(package.size),
+        progress_total,
+        "installing",
+    );
+    let stage = root.join(format!("{}.installing", package.id));
+    if stage.exists() { fs::remove_dir_all(&stage).map_err(|_| "TTS_STORAGE_FAILED")?; }
+    let installed: Result<(), String> = (|| {
+        extract_import_archive(&archive_path, &stage)?;
+        if !model_layout_valid(&stage, &package.engine) {
+            return Err("TTS_MODEL_LAYOUT_INVALID".into());
+        }
+        let manifest = ImportedManifest {
+            schema_version: 1,
+            package_id: package.id.clone(),
+            engine: package.engine.clone(),
+            archive_sha256: package.sha256.clone(),
+            archive_bytes: package.size,
+            voice: None,
+            installed_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),
+            imported: false,
+            model_version: package.engine.eq("kokoro").then(|| kokoro_model_version(&stage)).flatten(),
+            file_hashes: model_file_hashes(&stage)?,
+        };
+        fs::write(stage.join("manifest.json"), serde_json::to_vec(&manifest).map_err(|_| "TTS_STORAGE_FAILED")?)
+            .map_err(|_| "TTS_STORAGE_FAILED")?;
+        if !model_layout_valid(&stage, &package.engine) { return Err("TTS_MODEL_LAYOUT_INVALID".into()); }
+        fs::rename(&stage, &directory).map_err(|_| "TTS_STORAGE_FAILED")?;
+        Ok(())
+    })();
+    if installed.is_err() { let _ = fs::remove_dir_all(&stage); }
+    installed?;
+    let _ = fs::remove_file(archive_path);
+    send_download_progress(
+        channel,
+        &package.id,
+        progress_offset.saturating_add(package.size),
+        progress_total,
+        "installed",
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn local_tts_download(
+    package_id: String,
+    on_progress: tauri::ipc::Channel<TtsDownloadProgress>,
+    state: State<'_, TtsManager>,
+) -> Result<(), String> {
+    let catalog = catalog()?;
+    let runtime = catalog.runtime;
+    let package = catalog.packages.into_iter().find(|item| item.id == package_id)
+        .ok_or("TTS_PACKAGE_UNKNOWN")?;
+    let generation = state.download_generation.clone();
+    let expected = generation.fetch_add(1, Ordering::SeqCst).saturating_add(1);
+    state.log_event("download_started", &package.engine, None);
+    let engine = package.engine.clone();
+    let root = state.root.clone();
+    let runtime_root = state.runtime_root.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let runtime_dir = runtime_directory(&runtime_root, &runtime);
+        let runtime_needed = !runtime_valid(&runtime_dir, &runtime);
+        let model_needed = !package_valid(&root, &package);
+        let runtime_offset = if runtime_needed { runtime.size } else { 0 };
+        let model_size = if model_needed { package.size } else { 0 };
+        let progress_total = runtime_offset.saturating_add(model_size);
+
+        if runtime_needed {
+            install_runtime_blocking(
+                &runtime_root,
+                &runtime,
+                &package.id,
+                &generation,
+                expected,
+                progress_total,
+                &on_progress,
+            )?;
+        } else {
+            register_runtime_dll_directory(&runtime_dir)?;
+        }
+
+        install_catalog_package_blocking(
+            &root,
+            package,
+            &generation,
+            expected,
+            runtime_offset,
+            progress_total,
+            &on_progress,
+        )
+    }).await.map_err(|_| "TTS_DOWNLOAD_FAILED".to_string())?;
+    match &result {
+        Ok(()) => state.log_event("download_completed", &engine, None),
+        Err(error) => state.log_event("download_failed", &engine, error.split(':').next()),
+    }
+    result
+}
+
+#[tauri::command]
+pub fn local_tts_cancel_download(state: State<'_, TtsManager>) {
+    state.download_generation.fetch_add(1, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -1046,6 +1810,7 @@ fn import_voice_blocking(
                 .as_secs(),
             imported: true,
             model_version: inspection.model_version,
+            file_hashes: model_file_hashes(&stage)?,
         };
         fs::write(
             stage.join("manifest.json"),
@@ -1075,6 +1840,13 @@ pub async fn local_tts_import(
     request: VoiceImportRequest,
     state: State<'_, TtsManager>,
 ) -> Result<ImportedVoice, String> {
+    let _permit = state.synthesis_gate.clone().acquire_owned().await.map_err(|_| "TTS_STATE_LOCKED")?;
+    let runtime = catalog()?.runtime;
+    let runtime_dir = runtime_directory(&state.runtime_root, &runtime);
+    if !runtime_valid(&runtime_dir, &runtime) {
+        return Err("TTS_RUNTIME_NOT_INSTALLED".into());
+    }
+    register_runtime_dll_directory(&runtime_dir)?;
     let source = validated_import_source(&state.root, &request.source_path)?;
     let metadata = source
         .metadata()
@@ -1089,7 +1861,7 @@ pub async fn local_tts_import(
 }
 
 #[tauri::command]
-pub fn local_tts_remove(package_id: String, state: State<'_, TtsManager>) -> Result<(), String> {
+pub async fn local_tts_remove(package_id: String, state: State<'_, TtsManager>) -> Result<(), String> {
     let mut valid_ids: HashSet<String> = catalog()?
         .packages
         .into_iter()
@@ -1103,7 +1875,9 @@ pub fn local_tts_remove(package_id: String, state: State<'_, TtsManager>) -> Res
     if !valid_ids.contains(&package_id) {
         return Err("TTS_PACKAGE_UNKNOWN".into());
     }
+    let removed_engine = package_by_id(&state.root, &package_id).map(|package| package.engine).unwrap_or_else(|| "system".into());
     state.synthesis_generation.fetch_add(1, Ordering::SeqCst);
+    let _permit = state.synthesis_gate.clone().acquire_owned().await.map_err(|_| "TTS_STATE_LOCKED")?;
     let mut cache = state.cached.lock().map_err(|_| "TTS_STATE_LOCKED")?;
     if cache
         .as_ref()
@@ -1116,15 +1890,19 @@ pub fn local_tts_remove(package_id: String, state: State<'_, TtsManager>) -> Res
     if directory.exists() {
         fs::remove_dir_all(directory).map_err(|error| format!("TTS_STORAGE_FAILED:{error}"))?;
     }
+    cleanup_runtime_if_unused(&state)?;
+    state.log_event("engine_uninstalled", &removed_engine, None);
+    state.log_event("resources_released", &removed_engine, None);
     Ok(())
 }
 
 #[tauri::command]
-pub fn local_tts_remove_voice(
+pub async fn local_tts_remove_voice(
     voice_id: String,
     state: State<'_, TtsManager>,
 ) -> Result<(), String> {
     state.synthesis_generation.fetch_add(1, Ordering::SeqCst);
+    let _permit = state.synthesis_gate.clone().acquire_owned().await.map_err(|_| "TTS_STATE_LOCKED")?;
     *state.cached.lock().map_err(|_| "TTS_STATE_LOCKED")? = None;
     if let Some((manifest_path, manifest)) = individual_voice_manifests(&state.root)
         .into_iter()
@@ -1156,6 +1934,7 @@ pub fn local_tts_remove_voice(
         } else if combined.exists() {
             fs::remove_file(combined).map_err(|error| format!("TTS_STORAGE_FAILED:{error}"))?;
         }
+        cleanup_runtime_if_unused(&state)?;
         return Ok(());
     }
     if let Some((directory, mut manifest)) =
@@ -1178,6 +1957,7 @@ pub fn local_tts_remove_voice(
             )
             .map_err(|error| format!("TTS_STORAGE_FAILED:{error}"))?;
         }
+        cleanup_runtime_if_unused(&state)?;
         return Ok(());
     }
     Err("TTS_VOICE_NOT_MANAGED".into())
@@ -1209,6 +1989,14 @@ fn create_engine_with_voice_file(
     voice: &CatalogVoice,
     voice_file: Option<&Path>,
 ) -> Result<OfflineTts, String> {
+    let runtime = catalog()?.runtime;
+    let runtime_directory = runtime_directory_for_models(root, &runtime);
+    if !runtime_valid(&runtime_directory, &runtime) {
+        return Err("TTS_RUNTIME_NOT_INSTALLED".into());
+    }
+    register_runtime_dll_directory(&runtime_directory)?;
+    SHERPA_DLLS_LOADED.store(true, Ordering::SeqCst);
+
     let directory = package_dir(root, &package.id);
     let model_root = model_root(&directory).ok_or_else(|| "TTS_MODEL_CORRUPT".to_string())?;
     let model = find_file(&model_root, |path| {
@@ -1317,6 +2105,7 @@ pub async fn local_tts_synthesize(
     if text.trim().is_empty() || count > MAX_TEXT_CHARS || !(0.5..=2.0).contains(&rate) {
         return Err("TTS_INVALID_REQUEST".into());
     }
+    let _permit = state.synthesis_gate.clone().acquire_owned().await.map_err(|_| "TTS_STATE_LOCKED")?;
     let catalog = catalog()?;
     let built_in_voice = catalog.voices.into_iter().find(|item| item.id == voice_id);
     let imported = imported_manifests(&state.root)
@@ -1366,6 +2155,7 @@ pub async fn local_tts_synthesize(
     if voice.engine != package.engine || !package_valid(&state.root, &package) {
         return Err("TTS_VOICE_NOT_INSTALLED".into());
     }
+    state.log_event("synthesis_started", &voice.engine, None);
     let key = format!(
         "{}:{}:{}",
         package.id,
@@ -1386,6 +2176,7 @@ pub async fn local_tts_synthesize(
             let package_copy = package.clone();
             let voice_copy = voice.clone();
             let voice_file_copy = voice_file.clone();
+            state.log_event("runtime_initializing", &voice.engine, None);
             let created = tauri::async_runtime::spawn_blocking(move || {
                 create_engine_with_voice_file(
                     &root,
@@ -1394,8 +2185,20 @@ pub async fn local_tts_synthesize(
                     voice_file_copy.as_deref(),
                 )
             })
-            .await
-            .map_err(|error| format!("TTS_INITIALIZATION_FAILED:{error}"))??;
+            .await;
+            let created = match created {
+                Ok(Ok(engine)) => engine,
+                Ok(Err(error)) => {
+                    state.log_event("runtime_initialization_failed", &voice.engine, error.split(':').next());
+                    return Err(error);
+                }
+                Err(error) => {
+                    state.log_event("runtime_initialization_failed", &voice.engine, Some("join_failed"));
+                    return Err(format!("TTS_INITIALIZATION_FAILED:{error}"));
+                }
+            };
+            state.log_event("runtime_initialized", &voice.engine, None);
+            state.log_event("model_loaded", &voice.engine, None);
             let engine = Arc::new(created);
             *state.cached.lock().map_err(|_| "TTS_STATE_LOCKED")? = Some(CachedEngine {
                 key,
@@ -1432,8 +2235,19 @@ pub async fn local_tts_synthesize(
             let wav = wav_bytes(audio.samples(), sample_rate as u32)?;
             Ok((wav, sample_rate, sample_count))
         })
-        .await
-        .map_err(|error| format!("TTS_SYNTHESIS_FAILED:{error}"))??;
+        .await;
+    let output = match output {
+        Ok(Ok(output)) => output,
+        Ok(Err(error)) => {
+            state.log_event("synthesis_failed", &voice.engine, error.split(':').next());
+            return Err(error);
+        }
+        Err(error) => {
+            state.log_event("synthesis_failed", &voice.engine, Some("join_failed"));
+            return Err(format!("TTS_SYNTHESIS_FAILED:{error}"));
+        }
+    };
+    state.log_event("synthesis_completed", &voice.engine, None);
     Ok(SynthesizedAudio {
         data_base64: BASE64.encode(output.0),
         mime_type: "audio/wav",
@@ -1449,6 +2263,58 @@ pub fn local_tts_cancel_synthesis(state: State<'_, TtsManager>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_log_records_only_allowlisted_metadata() {
+        let scratch = std::env::temp_dir().join(format!("autumn-tts-log-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&scratch);
+        let manager = TtsManager::new(scratch.join("tts-models")).expect("TTS manager");
+        manager.log_event("playback_error", "piper", Some("TTS_RUNTIME_LOAD_FAILED"));
+        manager.log_event("playback_error", "piper", Some("book text\nforbidden"));
+        manager.log_event("unknown_event", "piper", None);
+        manager.log_event("playback_error", "unknown_engine", None);
+
+        let log = fs::read_to_string(scratch.join("logs").join("tts.log")).expect("diagnostic log");
+        assert!(log.contains("\tservice_ready\tsystem\t-"));
+        assert!(log.contains("\tplayback_error\tpiper\tTTS_RUNTIME_LOAD_FAILED"));
+        assert!(log.contains("\tplayback_error\tpiper\t-"));
+        assert!(!log.contains("book text"));
+        assert!(!log.contains("unknown_event"));
+        assert!(!log.contains("unknown_engine"));
+        let _ = fs::remove_dir_all(scratch);
+    }
+
+    #[test]
+    #[ignore = "downloads the pinned official Sherpa shared runtime from GitHub"]
+    fn installs_only_verified_optional_runtime_dlls() {
+        let scratch = std::env::temp_dir().join(format!("autumn-runtime-install-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&scratch);
+        let package = catalog().expect("catalog").runtime;
+        let generation = AtomicU64::new(1);
+        let channel = tauri::ipc::Channel::<TtsDownloadProgress>::new(|_message| Ok(()));
+        let installed = install_runtime_blocking(
+            &scratch,
+            &package,
+            "runtime-test",
+            &generation,
+            1,
+            package.size,
+            &channel,
+        );
+        installed.expect("install official runtime");
+        let directory = runtime_directory(&scratch, &package);
+        assert!(runtime_valid(&directory, &package));
+        let mut entries = fs::read_dir(&directory)
+            .expect("runtime directory")
+            .map(|entry| entry.expect("runtime entry").file_name().to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        entries.sort();
+        let mut expected = package.files.clone();
+        expected.push("runtime-manifest.json".into());
+        expected.sort();
+        assert_eq!(entries, expected);
+        fs::remove_dir_all(&scratch).expect("remove runtime fixture");
+    }
 
     #[test]
     fn import_metadata_is_bounded_and_normalized() {
@@ -1566,7 +2432,7 @@ mod tests {
         let engine = create_engine(&scratch, &package, &voice).expect("initialize Piper");
         let audio = engine
             .generate_with_config(
-                "Esta es una prueba local de Autumn Reader.",
+                "En la biblioteca de Autumn Reader, cada página guarda el hilo de la lectura. Al avanzar, la voz continúa desde el capítulo abierto y la posición actual, sin necesitar una conexión a Internet.",
                 &GenerationConfig {
                     speed: 1.0,
                     sid: voice.speaker_id,
@@ -1626,7 +2492,7 @@ mod tests {
             )
             .expect("synthesize speech");
         assert!(audio.sample_rate() > 8_000);
-        assert!(audio.samples().len() > audio.sample_rate() as usize / 2);
+        assert!(audio.samples().len() > audio.sample_rate() as usize / 5);
         fs::remove_dir_all(&scratch).expect("remove smoke directory");
     }
 

@@ -5,7 +5,7 @@
     target_os = "macos"
 ))]
 use tauri::Manager;
-#[cfg(any(target_os = "android", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 mod tts;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -318,7 +318,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             .app_data_dir()?
             .join("files/drive-library/objects"),
     ));
-    #[cfg(any(target_os = "android", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     app.manage(tts::TtsManager::new(
         app.path().app_data_dir()?.join("tts-models"),
     )?);
@@ -346,13 +346,16 @@ pub fn run() {
         exit_app,
         tts::local_tts_runtime_status,
         tts::local_tts_installed,
+        tts::local_tts_download,
+        tts::local_tts_cancel_download,
         tts::local_tts_import,
         tts::local_tts_inspect_import,
         tts::local_tts_imported_voices,
         tts::local_tts_remove,
         tts::local_tts_remove_voice,
         tts::local_tts_synthesize,
-        tts::local_tts_cancel_synthesis
+        tts::local_tts_cancel_synthesis,
+        tts::local_tts_log_event
     ]);
     #[cfg(not(any(target_os = "windows", target_os = "android")))]
     let builder =
@@ -369,15 +372,8 @@ pub fn run() {
             native_tts_pause,
             native_tts_resume,
             native_tts_stop,
-            tts::local_tts_runtime_status,
-            tts::local_tts_installed,
-            tts::local_tts_import,
-            tts::local_tts_inspect_import,
-            tts::local_tts_imported_voices,
-            tts::local_tts_remove,
-            tts::local_tts_remove_voice,
-            tts::local_tts_synthesize,
-            tts::local_tts_cancel_synthesis
+            // Native Android TTS is provided by LocalLibraryPlugin.
+            // Neural runtimes are not part of the Android base package.
         ])
         .register_asynchronous_uri_scheme_protocol("book-file", |context, request, responder| {
             let root = context.app_handle().state::<NativeBookFiles>().0.clone();

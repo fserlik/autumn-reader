@@ -38,3 +38,12 @@ test("coarse touch does not convert vertical scrolling or selected text into a p
   mobile.begin(250,100,0,390);mobile.move(224,100,60);
   expect(mobile.finish(224,100,400).commit).toBe(false);
 });
+test("a recognized swipe may continue horizontally after clearing selection born during its touch",()=>{
+  const mobile=new SwipeGesture(true);
+  mobile.begin(250,100,0,390);
+  expect(mobile.move(160,102,500,false,true)).toBe(-90);
+  expect(mobile.finish(160,102,560)).toMatchObject({kind:"swipe",direction:1,commit:true});
+  mobile.begin(250,100,0,390);
+  expect(mobile.move(160,102,500,true)).toBeUndefined();
+  expect(mobile.finish(160,102,560).commit).toBe(false);
+});

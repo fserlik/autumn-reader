@@ -10,8 +10,14 @@ export interface LocalPlaybackEvents {
 /** Owns exactly one decoded neural-TTS clip and releases it eagerly on stop. */
 export class LocalTtsPlayer {
   private audio?: HTMLAudioElement;
+  private volume = 1;
 
   get loaded(): boolean { return Boolean(this.audio); }
+
+  setVolume(value: number): void {
+    this.volume = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1;
+    if (this.audio) this.audio.volume = this.volume;
+  }
 
   async load(audioData: SynthesizedAudio, events: LocalPlaybackEvents, autoplay = true): Promise<void> {
     await this.loadSource(synthesizedAudioUrl(audioData), events, autoplay);
@@ -27,6 +33,7 @@ export class LocalTtsPlayer {
     this.stop();
     const audio = new Audio(source);
     this.audio = audio;
+    audio.volume = this.volume;
     audio.preload = "auto";
     audio.onended = () => {
       if (this.audio !== audio) return;

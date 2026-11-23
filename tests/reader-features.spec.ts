@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { mockCloud, login, epubFixture, multiChapterFixture } from "./helpers/cloud";
+import { mockCloud, login, epubFixture, multiChapterFixture, setTestOffline } from "./helpers/cloud";
 import { samplePdf } from "./helpers/pdf";
 import { clickReaderOption, selectReaderOption } from "./helpers/reader-options";
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem("autumn-language", "es")); });
@@ -91,6 +91,9 @@ test("TTS catalogs local voices, keeps book controls in the reader, and plays of
   if (info.project.name === "android") await page.setViewportSize({ width: 375, height: 667 });
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-tts-tab").click();
+  await expect(page.locator("#tts-engine-manager .tts-engine-card")).toHaveCount(info.project.name === "android" ? 1 : 3);
+  await expect(page.locator('#tts-engine-manager [data-engine="system"]')).toBeEnabled();
+  await expect(page.locator('#tts-engine-manager [data-tts-action="install-package"]')).toHaveCount(0);
   await expect(page.locator('#tts-voice-library .tts-voice-entry[data-engine="system"]')).toHaveCount(2);
   await expect(page.locator('#tts-voice-library .tts-voice-entry[data-engine="piper"], #tts-voice-library .tts-voice-entry[data-engine="kokoro"]')).toHaveCount(0);
   await expect(page.locator('#tts-voice-catalog')).toHaveCount(0);
@@ -122,7 +125,7 @@ test("TTS catalogs local voices, keeps book controls in the reader, and plays of
   await speechEntry.click();
   await expect(page.locator("#tts-active-voice")).toContainText("Lucía local");
   await expect(page.locator('#tts-reader-voice option:not([value^="cloud:"])')).toHaveCount(2);
-  await expect(page.locator('#tts-reader-voice option[value^="cloud:"]')).toHaveCount(5);
+  await expect(page.locator('#tts-reader-voice option[value^="cloud:"]')).toHaveCount(0);
   await expect(page.locator("#speech-panel [data-tts-engine], #speech-panel [data-tts-action]")).toHaveCount(0);
   await page.locator("#tts-rate-reader").fill("1.3");
   await page.locator("#tts-rate-reader").dispatchEvent("change");
@@ -138,7 +141,7 @@ test("TTS catalogs local voices, keeps book controls in the reader, and plays of
   await page.screenshot({ path: info.outputPath("tts-player-dark.png") });
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
   expect(await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith("autumn-tts-book:"))?.[1] ?? "")).toContain('"rate":1.3');
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.locator("#tts-play-pause").click();
   await expect(page.locator("#tts-player-status")).toHaveText("Leyendo esta página");
   await expect.poll(() => page.evaluate(() => (window as unknown as {__ttsMock:{calls:unknown[]}}).__ttsMock.calls.length)).toBeGreaterThan(0);
@@ -255,9 +258,32 @@ test("TTS highlight marks and retains the current PDF passage while paused", asy
   await expect.poll(() => pageSpeechHighlight(page)).toBe("");
 });
 
+test("PDF TTS reads extracted text in original mode and resumes the selected provider", async ({page}, info) => {
+  await mockDeviceSpeech(page);
+  await mockCloud(page, true);
+  await page.goto("/");
+  await login(page);
+  if (info.project.name === "android") await page.setViewportSize({ width: 375, height: 667 });
+  await page.locator("#file-input").setInputFiles({ name: "Narrated original.pdf", mimeType: "application/pdf", buffer: samplePdf() });
+  await expect(page.locator(".pdf-reading-text")).toBeVisible();
+  await selectReaderOption(page, "#pdf-reading-mode", "original");
+  await expect(page.locator(".pdf-text-layer span").first()).toBeAttached();
+  await page.locator(info.project.name === "desktop" ? "#reader-tts-tab" : "#speech-toggle").click();
+  await expect(page.locator("#tts-passage")).toContainText("Chapter 1");
+  await page.locator("#tts-play-pause").click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as {__ttsMock:{calls:{text:string}[]}}).__ttsMock.calls.at(-1)?.text ?? "")).toContain("Chapter 1");
+  await page.locator("#tts-play-pause").click();
+  expect(await page.evaluate(() => (window as unknown as {__ttsMock:{paused:boolean}}).__ttsMock.paused)).toBe(true);
+  await page.locator("#tts-play-pause").click();
+  expect(await page.evaluate(() => (window as unknown as {__ttsMock:{paused:boolean}}).__ttsMock.paused)).toBe(false);
+  await expect(page.locator("#tts-play-pause")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: info.outputPath("tts-pdf-original-source.png") });
+});
+
 test("EPUB TTS starts at the first text visible on the current reading page", async ({page}, info) => {
   await mockDeviceSpeech(page);
   await mockCloud(page, true);
+  await page.addInitScript(()=>localStorage.setItem("autumn-page-turn-animation","off"));
   await page.goto("/");
   await login(page);
   if (info.project.name === "android") await page.setViewportSize({ width: 375, height: 667 });
@@ -310,7 +336,7 @@ async function saved(page: Page) {
 }
 test("folder tiles contain books offline, support moving out, survive reload, and deleting one preserves its library",async({page,context},info)=>{
   await mockCloud(page,true);await page.goto("/");await login(page);
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.locator("#file-input").setInputFiles({name:"Philosophy.epub",mimeType:"application/epub+zip",buffer:await epubFixture("philosophy", "Philosophy")});
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
   await page.locator('.nav-button[data-view="library"]').click();
@@ -326,26 +352,41 @@ test("folder tiles contain books offline, support moving out, survive reload, an
   await page.locator("#library-search").fill("Philosophy");await expect(page.locator("#library-list .book-title")).toHaveCount(1);
   await page.locator("#library-search").fill("");await expect(page.locator("#library-list .book-title")).toHaveCount(0);
   await tile.click();await expect(page.locator("#library-list .book-title")).toHaveCount(1);
-  await expect(page.locator("#folder-location")).toHaveText("Biblioteca / Filosofía");
+  await expect(page.locator("#folder-books-heading")).toContainText("Filosofía");
+  await expect(page.locator("#folder-back")).toBeVisible();
+  await page.locator("#library-grid-button").click();
+  await expect(page.locator("#folder-actions summary")).toBeVisible();
+  await page.screenshot({ path: info.outputPath(`folder-grid-${info.project.name}-light.png`) });
+  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  await page.screenshot({ path: info.outputPath(`folder-grid-${info.project.name}-dark.png`) });
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  await page.locator("#folder-actions summary").click();
+  await expect(page.locator("#folder-rename")).toBeVisible();
+  await page.screenshot({ path: info.outputPath(`folder-actions-${info.project.name}.png`) });
+  await page.locator("#folder-actions summary").press("Escape");
+  await expect(page.locator("#folder-rename")).toBeHidden();
+  await page.locator("#library-list-button").click();
+  await page.screenshot({ path: info.outputPath(`folder-list-${info.project.name}.png`) });
+  expect(await page.locator("#view-library").evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBeTruthy();
   await page.locator(".book-folder").selectOption("");await expect(page.locator("#library-list .book-title")).toHaveCount(0);
   await expect(page.locator("#library-list")).toContainText("Esta carpeta está vacía");
   await page.locator("#folder-back").click();await expect(page.locator("#library-list .book-title")).toHaveCount(1);
   await page.locator(".book-folder").selectOption(id!);await expect(tile.locator(".folder-count")).toHaveText("1 libro");await tile.click();
-  await page.locator("#folder-rename").click();await page.locator("#folder-name").fill("Universidad");await page.locator('#folder-form [type="submit"]').click();
-  await expect(page.locator("#folder-location")).toContainText("Universidad");
+  await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();await page.locator("#folder-name").fill("Universidad");await page.locator('#folder-form [type="submit"]').click();
+  await expect(page.locator("#folder-books-heading")).toContainText("Universidad");
   await page.reload();await page.locator('.nav-button[data-view="library"]').click();
   await expect(page.locator("#library-list .book-title")).toHaveCount(0);
   await expect(tile.locator(".folder-title")).toHaveText("Universidad");
   await page.screenshot({path:info.outputPath("folder-root.png")});await tile.click();
   await expect(page.locator("#library-list .book-title")).toHaveCount(1);
-  await page.locator("#folder-delete").click();await page.locator("#confirm-accept").click();
+  await page.locator("#folder-actions summary").click();await page.locator("#folder-delete").click();await page.locator("#confirm-accept").click();
   await expect(tile).toHaveCount(0);await expect(page.locator("#library-list .book-title")).toHaveCount(1);
   await page.locator("#library-list .book-title").click();await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
 });
 test("EPUB search supports a phrase and history without overwriting offline reading CFI",async({page,context})=>{
   await mockCloud(page,true);await page.goto("/");await login(page);
   await page.locator("#file-input").setInputFiles({name:"Search.epub",mimeType:"application/epub+zip",buffer:await epubFixture()});
-  await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();await context.setOffline(true);
+  await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();await setTestOffline(page,true);
   const start=await saved(page);await page.locator("#next-button").click();await expect.poll(async()=>(await saved(page)).cfi).not.toBe(start.cfi);
   const first=await saved(page);await page.locator("#next-button").click();await expect.poll(async()=>(await saved(page)).cfi).not.toBe(first.cfi);
   const anchor=await saved(page);await clickReaderOption(page, "#book-search-button");await page.locator("#book-search-input").fill("PARAGRAPH 0: autumn reading");
@@ -357,7 +398,7 @@ test("EPUB search supports a phrase and history without overwriting offline read
   await page.locator("#book-search-close").click();await page.locator("#reading-return").click();await expect(page.locator("#reader-history")).toBeHidden();
   expect((await saved(page)).cfi).toBe(anchor.cfi);
 });
-test("PDF search navigates real pages, back/forward restores offsets, and keeps reading progress",async({page},info)=>{
+test("PDF search can return to or adopt its temporary position without losing reading progress",async({page},info)=>{
   await mockCloud(page,true);await page.goto("/");await login(page);
   await page.locator("#file-input").setInputFiles({name:"Search.pdf",mimeType:"application/pdf",buffer:samplePdf()});
   await expect(page.locator(".pdf-reading-text")).toBeVisible();await selectReaderOption(page, "#pdf-reading-mode", "original");
@@ -365,10 +406,14 @@ test("PDF search navigates real pages, back/forward restores offsets, and keeps 
   await expect.poll(async()=>(await saved(page)).page).toBe(2);
   await clickReaderOption(page, "#book-search-button");await page.locator("#book-search-input").fill("CHAPTER 1");
   await expect(page.locator("#book-search-status")).toHaveText("1 resultados");await expect(page.locator("#reading-return")).toHaveText("← Volver a página 2");
-  expect((await saved(page)).page).toBe(2);await page.locator("#history-back").click();await expect(page.locator("#position-label")).toContainText("2");
-  await page.locator("#history-forward").click();await expect(page.locator("#position-label")).toContainText("1");
-  await page.locator("#book-search-close").click();await page.locator("#reading-return").click();await expect(page.locator("#position-label")).toContainText("2");
-  await page.locator(info.project.name==="desktop"?"#desktop-reader-back":"#back-button").click();await page.locator("#library-list .book-title").click();await expect(page.locator("#position-label")).toContainText("2");
+  expect((await saved(page)).page).toBe(2);
+  await page.locator("#reading-return").click();await expect(page.locator("#position-label")).toContainText("2");
+  expect((await saved(page)).page).toBe(2);
+  await page.locator("#search-next").click();await expect(page.locator("#position-label")).toContainText("1");
+  await expect(page.locator("#reading-adopt")).toBeVisible();await page.locator("#reading-adopt").click();
+  await expect(page.locator("#reader-history")).toBeHidden();await expect.poll(async()=>(await saved(page)).page).toBe(1);
+  await page.locator("#book-search-close").click();
+  await page.locator(info.project.name==="desktop"?"#desktop-reader-back":"#back-button").click();await page.locator("#library-list .book-title").click();await expect(page.locator("#position-label")).toContainText("1");
 });
 test("spacing persists in PDF reflow and EPUB, while the original PDF canvas stays unchanged",async({page},info)=>{
   await mockCloud(page,true);await page.goto("/");await login(page);
@@ -510,7 +555,7 @@ test("PDF turn releases the reader if WebView never resolves its animation",asyn
 });
 for(const format of ["pdf","epub"] as const)test(`${format} page turn animates buttons and keyboard, can be disabled and respects reduced motion`,async({page},info)=>{
   await mockCloud(page,true);await page.addInitScript(()=>localStorage.setItem("autumn-language","es"));await page.goto("/");await login(page);
-  await page.locator("#file-input").setInputFiles({name:`Turn.${format}`,mimeType:format==="pdf"?"application/pdf":"application/epub+zip",buffer:format==="pdf"?samplePdf():await epubFixture()});
+  await page.locator("#file-input").setInputFiles({name:`Turn.${format}`,mimeType:format==="pdf"?"application/pdf":"application/epub+zip",buffer:format==="pdf"?samplePdf():await multiChapterFixture()});
   await expect(page.locator(format==="pdf"?".pdf-reading-text":"#reader-content .epub-frame iframe")).toBeVisible();
   const initial=await saved(page);
   await page.locator("#next-button").click();
@@ -536,9 +581,26 @@ for(const format of ["pdf","epub"] as const)test(`${format} page turn animates b
   await expect(page.locator("#page-turn-animation")).not.toBeChecked();
   await page.locator("#page-turn-animation").check();await page.emulateMedia({reducedMotion:"reduce"});
   await expect(page.locator("#page-turn-animation-status")).toHaveText("Reducida por el sistema");
-  await page.locator('.nav-button[data-view="library"]').click();await page.locator("#library-list .book-title").click();
+  await page.locator('.nav-button[data-view="library"]').click();
+  if(format==="epub"){
+    // The restored CFI may land on a page boundary. Reset only this test's
+    // fixture so the reduced-motion turn starts at the known first page.
+    await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+      const request=indexedDB.open("autumn-reader");
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const db=request.result,tx=db.transaction("books","readwrite"),store=tx.objectStore("books"),all=store.getAll();
+        all.onsuccess=()=>{for(const book of all.result as Array<{format:string;cfi?:string;percentage?:number}>)if(book.format==="epub"){book.cfi=undefined;book.percentage=0;store.put(book);}};
+        tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);
+      };
+    }));
+    await page.reload();
+    await page.locator('.nav-button[data-view="library"]').click();
+  }
+  await page.locator("#library-list .book-title").click();
   await expect(page.locator(format==="pdf"?".pdf-reading-text":"#reader-content .epub-frame iframe")).toBeVisible();
-  const beforeReduced=await saved(page);await page.locator(format==="epub"?"#next-button":"#previous-button").click();
+  const beforeReduced=await saved(page);
+  await page.locator("#next-button").click();
   await expect(page.locator(".page-turn-sheet")).toHaveCount(0);
   await expect.poll(async()=>{const position=await saved(page);return format==="pdf"?position.pdfTextOffset:position.cfi;}).not.toBe(format==="pdf"?beforeReduced.pdfTextOffset:beforeReduced.cfi);
 });
@@ -572,15 +634,15 @@ test("cloud folder organization survives a fresh device without a second book do
   await expect(page.locator("#folder-filter")).toHaveCount(0);await expect(page.locator(".folder-tile")).toHaveCount(0);
 });
 test("folder colour can be customised offline, remains legible, and can return to automatic",async({page,context},info)=>{
-  await mockCloud(page,true);await page.goto("/");await login(page);await context.setOffline(true);
+  await mockCloud(page,true);await page.goto("/");await login(page);await setTestOffline(page,true);
   await page.locator("#folder-new").click();await page.locator("#folder-name").fill("Lecturas azules");await page.locator('#folder-form [type="submit"]').click();
   const tile=page.locator(".folder-tile"),automatic=await tile.evaluate(element=>(element as HTMLElement).style.getPropertyValue("--folder-color"));
-  await tile.click();await page.locator("#folder-rename").click();await page.locator("#folder-custom-color").fill("#e6eafb");
+  await tile.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();await page.locator("#folder-custom-color").fill("#e6eafb");
   await page.locator('#folder-form [type="submit"]').click();await page.locator("#folder-back").click();
   await expect(tile).toHaveCSS("--folder-color","#e6eafb");await expect(tile.locator(".folder-label")).toHaveCSS("color","rgb(0, 0, 0)");
   await page.screenshot({path:info.outputPath("custom-folder-colour.png")});
   await page.reload();await page.locator('.nav-button[data-view="library"]').click();await expect(tile).toHaveCSS("--folder-color","#e6eafb");
-  await tile.click();await page.locator("#folder-rename").click();await expect(page.locator("#folder-custom-color")).toHaveValue("#e6eafb");
+  await tile.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();await expect(page.locator("#folder-custom-color")).toHaveValue("#e6eafb");
   await page.locator("#folder-color-auto").click();await page.locator('#folder-form [type="submit"]').click();await page.locator("#folder-back").click();
   await expect(tile).toHaveCSS("--folder-color",automatic);
 });
@@ -602,7 +664,7 @@ test("named folder tiles support keyboard access, long names, safe text and both
   await expect(page.locator("#library-list")).toBeHidden();
   await page.screenshot({path:info.outputPath("folders-light.png"),fullPage:true});
   await page.locator("#library-search").fill("CIENCIA");await expect(page.locator(".folder-title")).toHaveText("Ciencia ficción");
-  await page.locator(".folder-tile").press("Enter");await expect(page.locator("#folder-location")).toHaveText("Biblioteca / Ciencia ficción");
+  await page.locator(".folder-tile").press("Enter");await expect(page.locator("#folder-books-heading")).toContainText("Ciencia ficción");
   await expect(page.locator("#library-list")).toContainText("Esta carpeta está vacía");
   await page.locator("#folder-back").click();await page.locator("#library-search").fill("");
   await page.reload();await page.locator('.nav-button[data-view="library"]').click();await expect(page.locator(".folder-tile")).toHaveCount(8);
@@ -642,8 +704,8 @@ for(const format of ["pdf","epub"] as const)test(`${format} selection translates
   const selected=await page.locator("#translation-original").textContent();await page.locator("#translation-submit").click();await expect(page.locator("#translation-result")).toHaveText("Ser o no ser");
   expect(calls[0]).toEqual({text:selected!.trim(),targetLanguage:"ES"});
   await page.locator("#translation-target").selectOption("FR");await expect(page.locator("#translation-result")).toHaveText("Bonjour");await expect(page.locator("#translation-language")).toContainText("inglés");
-  await context.setOffline(true);await page.locator("#translation-submit").click();await expect(page.locator("#translation-status")).toHaveText("Necesitas conexión para traducir.");
-  expect(calls).toHaveLength(2);await context.setOffline(false);failed=true;await page.locator("#translation-submit").click();await expect(page.locator("#translation-status")).toContainText("proveedor no está disponible");
+  await setTestOffline(page,true);await page.locator("#translation-submit").click();await expect(page.locator("#translation-status")).toHaveText("Necesitas conexión para traducir.");
+  expect(calls).toHaveLength(2);await setTestOffline(page,false);failed=true;await page.locator("#translation-submit").click();await expect(page.locator("#translation-status")).toContainText("proveedor no está disponible");
   await page.locator("#translation-close").click();await expect(page.locator("#translation-panel")).toBeHidden();
 });
 test("PDF internal link and outline use temporary history and restore the true reading page",async({page})=>{
@@ -664,7 +726,7 @@ test("EPUB searches across inline markup and chapters; internal links/TOC and if
   else await page.locator("#book-search-button").evaluate(element => (element as HTMLButtonElement).click());
   await expect(page.locator("#book-search-panel")).toBeVisible();
   await page.locator("#book-search-input").fill("FREEDOM ACROSS CHAPTERS");await expect(page.locator("#book-search-status")).toHaveText("2 resultados");
-  await page.locator("#search-next").click();await expect(page.locator("#position-label")).toContainText("2");expect((await saved(page)).cfi).toBe(anchor.cfi);
+  await page.locator("#search-next").click();await expect(page.locator("#chapter-label")).toHaveText("Second chapter");expect((await saved(page)).cfi).toBe(anchor.cfi);
   await page.locator("#book-search-close").click();await page.locator("#reading-return").click();
   await expect(page.locator("#reader-toc")).toBeEnabled();await clickReaderOption(page, "#book-search-button");await page.locator("#book-search-input").fill("Second chapter with freedom");
   await expect(page.locator("#book-search-status")).toHaveText("1 resultados");await expect(page.locator("#reading-adopt")).toBeVisible();await page.locator("#reading-adopt").click();
@@ -700,7 +762,7 @@ for(const format of ["pdf","epub"] as const)test(`${format} adding a note preser
   if(format==="pdf")await selectReaderOption(page,"#pdf-reading-mode","original");
   for(let i=0;i<(format==="pdf"?1:2);i++){const before=await saved(page);await page.locator("#next-button").click();await expect.poll(async()=>{const after=await saved(page);return format==="epub"?after.cfi!==before.cfi:after.page!==before.page||after.pdfTextOffset!==before.pdfTextOffset;}).toBe(true);}
   const anchor=await saved(page);await clickReaderOption(page, "#all-notes-button");await page.locator("#all-notes-list .notes-go-button").click();await expect(page.locator("#reading-return")).toBeEnabled();
-  await expect(page.locator("#history-back")).toBeHidden();await expect(page.locator("#history-forward")).toBeHidden();await expect(page.locator("#reading-adopt")).toBeVisible();
+  await expect(page.locator("#reading-return")).toBeVisible();await expect(page.locator("#reading-adopt")).toBeVisible();
   if(info.project.name==="desktop"&&format==="pdf")await page.screenshot({path:info.outputPath("note-return-actions.png")});
   const readingAnchor={page:anchor.page,cfi:anchor.cfi,percentage:anchor.percentage,...(format==="pdf"?{pdfTextOffset:anchor.pdfTextOffset}:{})};
   expect(await saved(page)).toMatchObject(readingAnchor);await expect(page.locator(".note-marker")).toHaveCount(1);await page.locator("#reading-return").click();await expect(page.locator("#reader-history")).toBeHidden();

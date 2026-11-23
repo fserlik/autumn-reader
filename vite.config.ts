@@ -10,7 +10,7 @@ export default defineConfig(({mode}) => {
   return {
   clearScreen: false,
   server: {
-    port: 1420,
+    port: Number(process.env.AUTUMN_TEST_PORT || 1420),
     strictPort: true,
     host: "127.0.0.1",
     watch: {

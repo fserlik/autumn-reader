@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { mockCloud, login, bookId, epubFixture } from "./helpers/cloud";
+import { mockCloud, login, bookId, epubFixture, setTestOffline } from "./helpers/cloud";
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("autumn-language", "es")); });
 
 test("local imports remain available offline without uploading or enqueueing cloud changes", async ({ page, context }) => {
@@ -7,8 +7,8 @@ test("local imports remain available offline without uploading or enqueueing clo
   await page.goto("/");
   await login(page);
   await page.locator('.nav-button[data-view="settings"]').click();
-  await expect(page.locator("#settings-plan .plan-storage")).toContainText("0 MB de 1 GB");
-  await context.setOffline(true);
+  await expect(page.locator("#settings-plan .plan-storage")).toContainText("0 MB de 500 MB");
+  await setTestOffline(page,true);
   const files = await Promise.all([1, 2, 3].map(async i => ({name:`Local ${i}.epub`, mimeType:"application/epub+zip", buffer:await epubFixture(`local-${i}`)})));
   await page.locator("#file-input").setInputFiles(files);
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
@@ -18,7 +18,7 @@ test("local imports remain available offline without uploading or enqueueing clo
   await expect(page.locator("#library-list .cloud-badge.state-local")).toHaveCount(3);
   expect(cloud.uploads).toBe(0);
   expect(cloud.syncCount).toBe(0);
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
   await page.locator("#account-logout").click();
@@ -40,7 +40,7 @@ test("account library warms metadata once; EPUB reads offline, queues changes an
     page.frameLocator("#reader-content .epub-frame iframe").locator("h1"),
   ).toHaveText("Cloud chapter");
   expect(cloud.downloads).toBe(1);
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.locator("#next-button").click();
   await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
   await page.locator("#view-library .book-menu summary").first().click();
@@ -68,7 +68,7 @@ test("account library warms metadata once; EPUB reads offline, queues changes an
   await page.locator("#library-list .book-title").click();
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
   expect(cloud.downloads).toBe(1);
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect.poll(() => cloud.syncCount).toBeGreaterThan(0);
   await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
@@ -88,14 +88,14 @@ test("offline logout and another account hide the first account's cached file an
   await login(page);
   await page.locator("#library-list .book-title").click();
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
   await page.locator("#account-logout").click();
   await expect(page.locator("#auth-entry")).toBeVisible();
   await expect(page.locator(".shell")).toBeHidden();
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await login(page, "b@example.org");
   await expect(page.locator("#library-list .book-title")).toHaveCount(0);
   expect(cloud.downloads).toBe(1);
@@ -150,7 +150,7 @@ test("Google sign-in completes a PKCE authorization request with the current web
   expect(authorization.searchParams.get("provider")).toBe("google");
   expect(authorization.searchParams.get("code_challenge_method")).toBe("s256");
   const redirect = new URL(authorization.searchParams.get("redirect_to")!);
-  expect(redirect.origin).toBe("http://127.0.0.1:1420");
+  expect(redirect.origin).toBe(new URL(page.url()).origin);
   expect(redirect.searchParams.get("sb_flow_id")).toMatch(/^[a-zA-Z0-9_-]{8,64}$/);
   await expect(page.locator("#auth-entry")).toBeHidden();
   await expect(page.locator(".shell")).toBeVisible();
@@ -280,7 +280,7 @@ test("a remembered expired account can open its downloaded EPUB after an offline
   await login(page);
   await page.locator("#library-list .book-title").click();
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.evaluate(() => { localStorage.removeItem("autumn-auth"); });
   await page.reload();
   await expect(page.locator("#auth-entry")).toBeHidden();

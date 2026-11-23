@@ -1,38 +1,62 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { defaultTtsPreferences, loadBookTtsPreferences, loadTtsPreferences, localDeviceVoices, preferredVoice, saveBookTtsPreferences, saveTtsPreferences } from "../../src/services/tts";
+import { loadBookTtsPreferences, loadTtsPreferences, saveTtsPreferences } from "../../src/services/tts/preferences";
+
+function withStoredPreferences(values: Record<string, string>, run: () => void): void {
+  const storage = {
+    getItem: (key: string) => values[key] ?? null,
+    setItem: (key: string, value: string) => { values[key] = value; },
+    removeItem: (key: string) => { delete values[key]; },
+    clear: () => { for (const key of Object.keys(values)) delete values[key]; },
+    key: (index: number) => Object.keys(values)[index] ?? null,
+    get length() { return Object.keys(values).length; },
+  };
+  vi.stubGlobal("localStorage", storage);
+  run();
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("TTS preferences persist the engine and one default voice per engine", () => {
-  const values = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
+test("legacy cloud voice preferences fall back to Native while preserving per-book speed and pitch", () => {
+  withStoredPreferences({
+    "autumn-tts-preferences-v2": JSON.stringify({ engine: "cloud", voices: {} }),
+    "autumn-tts-book:owner:book": JSON.stringify({ rate: 1.4, pitch: 1.2, voiceId: "cloud:Lucia:es-ES" }),
+  }, () => {
+    expect(loadTtsPreferences().engine).toBe("system");
+    expect(loadBookTtsPreferences("owner", "book")).toEqual({ rate: 1.4, pitch: 1.2, voiceId: "" });
   });
-  expect(loadTtsPreferences()).toEqual(defaultTtsPreferences);
-  const saved = { engine: "piper" as const, voices: { system: "voice-es", piper: "piper-es-carlfm", kokoro: "" } };
-  expect(saveTtsPreferences(saved)).toEqual(saved);
-  expect(loadTtsPreferences()).toEqual(saved);
 });
 
-test("TTS lists local voices and prefers the saved voice, then the book language", () => {
-  const voices = [
-    { voiceURI: "remote", name: "Cloud", lang: "en-US", localService: false, default: false },
-    { voiceURI: "local-en", name: "English", lang: "en-GB", localService: true, default: true },
-    { voiceURI: "local-es", name: "Español", lang: "es-ES", localService: true, default: false },
-  ] as SpeechSynthesisVoice[];
-  const synthesis = { getVoices: () => voices } as SpeechSynthesis;
-  expect(localDeviceVoices(synthesis).map(voice => voice.voiceURI)).toEqual(["local-en", "local-es"]);
-  expect(preferredVoice(voices, "local-en", "es")?.voiceURI).toBe("local-en");
-  expect(preferredVoice(voices, "", "es")?.voiceURI).toBe("local-es");
+test("new users start on Native TTS without Piper or Kokoro preferences", () => {
+  withStoredPreferences({}, () => {
+    expect(loadTtsPreferences()).toEqual({ engine: "system", voices: { system: "", piper: "", kokoro: "" }, rate: 1, volume: 1 });
+  });
 });
 
-test("reading speed, pitch and voice override are isolated per account and book", () => {
-  const values = new Map<string,string>();
-  vi.stubGlobal("localStorage", { getItem: (key:string)=>values.get(key)??null, setItem:(key:string,value:string)=>values.set(key,value) });
-  saveBookTtsPreferences("owner-a","book-a",{voiceId:"kokoro-es-dora",rate:1.2,pitch:1});
-  saveBookTtsPreferences("owner-a","book-b",{voiceId:"system:local-en",rate:.8,pitch:1.3});
-  expect(loadBookTtsPreferences("owner-a","book-a")).toEqual({voiceId:"kokoro-es-dora",rate:1.2,pitch:1});
-  expect(loadBookTtsPreferences("owner-a","book-b")).toEqual({voiceId:"system:local-en",rate:.8,pitch:1.3});
-  expect(loadBookTtsPreferences("owner-b","book-a")).toEqual({voiceId:"",rate:1,pitch:1});
+test("Android migrates a previously active Sherpa engine to Native without losing voice choices", () => {
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15)" });
+  withStoredPreferences({
+    "autumn-tts-preferences-v2": JSON.stringify({ engine: "kokoro", voices: { system: "native-es", piper: "piper-es", kokoro: "kokoro-es" } }),
+  }, () => {
+    expect(loadTtsPreferences()).toEqual({ engine: "system", voices: { system: "native-es", piper: "piper-es", kokoro: "kokoro-es" }, rate: 1, volume: 1 });
+  });
+});
+
+test("TTS speed and volume persist globally and provide defaults to books without saved overrides", () => {
+  withStoredPreferences({}, () => {
+    const saved = saveTtsPreferences({ ...loadTtsPreferences(), rate: 1.4, volume: 0.35 });
+    expect(saved.rate).toBe(1.4);
+    expect(saved.volume).toBe(0.35);
+    expect(loadBookTtsPreferences("owner", "new-book")).toEqual({ rate: 1.4, pitch: 1, voiceId: "" });
+  });
+});
+
+test("invalid global speed and volume fall back safely without changing saved book preferences", () => {
+  withStoredPreferences({
+    "autumn-tts-preferences-v2": JSON.stringify({ engine: "system", voices: {}, rate: 4, volume: -2 }),
+    "autumn-tts-book:owner:book": JSON.stringify({ rate: 1.7, pitch: 1.1, voiceId: "local" }),
+  }, () => {
+    expect(loadTtsPreferences().rate).toBe(1);
+    expect(loadTtsPreferences().volume).toBe(1);
+    expect(loadBookTtsPreferences("owner", "book")).toEqual({ rate: 1.7, pitch: 1.1, voiceId: "local" });
+  });
 });

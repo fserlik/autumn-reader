@@ -13,6 +13,11 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val uploadKeystorePath = System.getenv("AUTUMN_UPLOAD_KEYSTORE")
+val uploadStorePassword = System.getenv("AUTUMN_UPLOAD_STORE_PASSWORD")
+val uploadKeyAlias = System.getenv("AUTUMN_UPLOAD_KEY_ALIAS")
+val uploadKeyPassword = System.getenv("AUTUMN_UPLOAD_KEY_PASSWORD")
+
 android {
     compileSdk = 36
     namespace = "app.autumnreader.reader"
@@ -24,6 +29,16 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (uploadKeystorePath != null && uploadStorePassword != null && uploadKeyAlias != null && uploadKeyPassword != null) {
+            create("upload") {
+                storeFile = file(uploadKeystorePath)
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +54,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("upload")?.let { signingConfig = it }
             isMinifyEnabled = true
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
@@ -52,6 +68,16 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+    // Keep remnants from older local builds out of every Android package.
+    // Native TTS uses the OS API; neural runtimes are not downloaded as code.
+    packaging {
+        jniLibs.excludes += setOf(
+            "**/libonnxruntime.so",
+            "**/libsherpa-onnx-c-api.so",
+            "**/libsherpa-onnx-cxx-api.so",
+            "**/libsherpa-onnx-jni.so"
+        )
     }
 }
 

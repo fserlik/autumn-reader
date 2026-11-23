@@ -8,7 +8,6 @@ import { dedupTranslations, type DedupKey } from "./i18n-dedup";
 import { ownershipTranslations, type OwnershipKey } from "./i18n-ownership";
 import { planTranslations, type PlanKey } from "./i18n-plans";
 import { readerTranslations, type ReaderKey } from "./i18n-reader";
-import { aiSpeechTranslations, type AiSpeechKey } from "./i18n-ai-speech";
 import { localTtsTranslations, type LocalTtsKey } from "./i18n-local-tts";
 import { shortcutTranslations, type ShortcutKey } from "./i18n-shortcuts";
 import { offlineTranslations, type OfflineKey } from "./i18n-offline";
@@ -33,7 +32,7 @@ const en = {
   translationNoText: "Select text to translate.", translationBadLanguage: "This language is unavailable.",
   translationNotConfigured: "Translation is not configured yet.", translationQuota: "Translation limit reached. Try again later.",
   translationProvider: "The translation provider is unavailable. Try again.", translationForbidden: "You are not allowed to translate.",
-  newFolder: "New folder", editFolder: "Edit folder", deleteFolder: "Delete folder", folderName: "Folder name",
+  newFolder: "New folder", editFolder: "Edit folder", deleteFolder: "Delete folder", folderActions: "Folder actions", folderName: "Folder name",
   saveFolder: "Save folder", libraryLocation: "Library location", backToLibrary: "← Back to library", yourFolders: "Your folders",
   folderBookOne: "{count} book", folderBookMany: "{count} books", openFolder: "Open folder {name}, {count}",
   folderLocation: "Library / {name}", bookResults: "Book results", unfiledBooks: "Books without a folder",
@@ -99,7 +98,7 @@ const es: Set = {
   translationNoText: "Selecciona texto para traducir.", translationBadLanguage: "Este idioma no está disponible.",
   translationNotConfigured: "La traducción aún no está configurada.", translationQuota: "Se alcanzó el límite de traducción. Inténtalo más tarde.",
   translationProvider: "El proveedor no está disponible. Inténtalo de nuevo.", translationForbidden: "No tienes autorización para traducir.",
-  newFolder: "Nueva carpeta", editFolder: "Editar carpeta", deleteFolder: "Eliminar carpeta", folderName: "Nombre de la carpeta",
+  newFolder: "Nueva carpeta", editFolder: "Editar carpeta", deleteFolder: "Eliminar carpeta", folderActions: "Acciones de carpeta", folderName: "Nombre de la carpeta",
   saveFolder: "Guardar carpeta", libraryLocation: "Ubicación en la biblioteca", backToLibrary: "← Volver a biblioteca", yourFolders: "Tus carpetas",
   folderBookOne: "{count} libro", folderBookMany: "{count} libros", openFolder: "Abrir carpeta {name}, {count}",
   folderLocation: "Biblioteca / {name}", bookResults: "Resultados de libros", unfiledBooks: "Libros sin carpeta",
@@ -163,7 +162,7 @@ const it: Set = {
   translationNoText: "Seleziona il testo da tradurre.", translationBadLanguage: "Questa lingua non è disponibile.",
   translationNotConfigured: "La traduzione non è ancora configurata.", translationQuota: "Limite di traduzione raggiunto. Riprova più tardi.",
   translationProvider: "Il servizio di traduzione non è disponibile. Riprova.", translationForbidden: "Non hai il permesso di tradurre.",
-  newFolder: "Nuova cartella", editFolder: "Modifica cartella", deleteFolder: "Elimina cartella", folderName: "Nome della cartella",
+  newFolder: "Nuova cartella", editFolder: "Modifica cartella", deleteFolder: "Elimina cartella", folderActions: "Azioni cartella", folderName: "Nome della cartella",
   saveFolder: "Salva cartella", libraryLocation: "Posizione nella biblioteca", backToLibrary: "← Torna alla biblioteca", yourFolders: "Le tue cartelle",
   folderBookOne: "{count} libro", folderBookMany: "{count} libri", openFolder: "Apri cartella {name}, {count}",
   folderLocation: "Biblioteca / {name}", bookResults: "Risultati per i libri", unfiledBooks: "Libri senza cartella",
@@ -227,7 +226,7 @@ const fr: Set = {
   translationNoText: "Sélectionnez du texte à traduire.", translationBadLanguage: "Cette langue n'est pas disponible.",
   translationNotConfigured: "La traduction n'est pas encore configurée.", translationQuota: "Limite de traduction atteinte. Réessayez plus tard.",
   translationProvider: "Le service de traduction est indisponible. Réessayez.", translationForbidden: "Vous n'êtes pas autorisé à traduire.",
-  newFolder: "Nouveau dossier", editFolder: "Modifier le dossier", deleteFolder: "Supprimer le dossier", folderName: "Nom du dossier",
+  newFolder: "Nouveau dossier", editFolder: "Modifier le dossier", deleteFolder: "Supprimer le dossier", folderActions: "Actions du dossier", folderName: "Nom du dossier",
   saveFolder: "Enregistrer le dossier", libraryLocation: "Emplacement dans la bibliothèque", backToLibrary: "← Retour à la bibliothèque", yourFolders: "Vos dossiers",
   folderBookOne: "{count} livre", folderBookMany: "{count} livres", openFolder: "Ouvrir le dossier {name}, {count}",
   folderLocation: "Bibliothèque / {name}", bookResults: "Résultats des livres", unfiledBooks: "Livres sans dossier",
@@ -270,8 +269,8 @@ const fr: Set = {
   openPdfReference: "Ouvrir cette référence du livre", cacheUpgradeBlocked: "Fermez les autres fenêtres d'Autumn Reader pour mettre à jour le cache.",
   searchPositionUnavailable: "Ce résultat de recherche n'est plus disponible.", pdfReferenceInvalid: "Cette référence PDF n'a pas de destination valide.", pdfReferencePageMissing: "Cette référence pointe vers une page inexistante.",
 };
-export type ExtraKey = CoreKey | MoreKey | PresentationKey | EditBookKey | UploadQuotaKey | AccountStorageKey | DedupKey | OwnershipKey | PlanKey | ReaderKey | AiSpeechKey | LocalTtsKey | ShortcutKey | OfflineKey;
+export type ExtraKey = CoreKey | MoreKey | PresentationKey | EditBookKey | UploadQuotaKey | AccountStorageKey | DedupKey | OwnershipKey | PlanKey | ReaderKey | LocalTtsKey | ShortcutKey | OfflineKey;
 export const extraTranslations: Record<"en" | "es" | "it" | "fr", Record<ExtraKey, string>> = {
-  en: { ...en, ...moreTranslations.en, ...presentationTranslations.en, ...editBookTranslations.en, ...uploadQuotaTranslations.en, ...accountStorageTranslations.en, ...dedupTranslations.en, ...ownershipTranslations.en, ...planTranslations.en, ...readerTranslations.en, ...aiSpeechTranslations.en, ...localTtsTranslations.en, ...shortcutTranslations.en, ...offlineTranslations.en }, es: { ...es, ...moreTranslations.es, ...presentationTranslations.es, ...editBookTranslations.es, ...uploadQuotaTranslations.es, ...accountStorageTranslations.es, ...dedupTranslations.es, ...ownershipTranslations.es, ...planTranslations.es, ...readerTranslations.es, ...aiSpeechTranslations.es, ...localTtsTranslations.es, ...shortcutTranslations.es, ...offlineTranslations.es },
-  it: { ...it, ...moreTranslations.it, ...presentationTranslations.it, ...editBookTranslations.it, ...uploadQuotaTranslations.it, ...accountStorageTranslations.it, ...dedupTranslations.it, ...ownershipTranslations.it, ...planTranslations.it, ...readerTranslations.it, ...aiSpeechTranslations.it, ...localTtsTranslations.it, ...shortcutTranslations.it, ...offlineTranslations.it }, fr: { ...fr, ...moreTranslations.fr, ...presentationTranslations.fr, ...editBookTranslations.fr, ...uploadQuotaTranslations.fr, ...accountStorageTranslations.fr, ...dedupTranslations.fr, ...ownershipTranslations.fr, ...planTranslations.fr, ...readerTranslations.fr, ...aiSpeechTranslations.fr, ...localTtsTranslations.fr, ...shortcutTranslations.fr, ...offlineTranslations.fr },
+  en: { ...en, ...moreTranslations.en, ...presentationTranslations.en, ...editBookTranslations.en, ...uploadQuotaTranslations.en, ...accountStorageTranslations.en, ...dedupTranslations.en, ...ownershipTranslations.en, ...planTranslations.en, ...readerTranslations.en, ...localTtsTranslations.en, ...shortcutTranslations.en, ...offlineTranslations.en }, es: { ...es, ...moreTranslations.es, ...presentationTranslations.es, ...editBookTranslations.es, ...uploadQuotaTranslations.es, ...accountStorageTranslations.es, ...dedupTranslations.es, ...ownershipTranslations.es, ...planTranslations.es, ...readerTranslations.es, ...localTtsTranslations.es, ...shortcutTranslations.es, ...offlineTranslations.es },
+  it: { ...it, ...moreTranslations.it, ...presentationTranslations.it, ...editBookTranslations.it, ...uploadQuotaTranslations.it, ...accountStorageTranslations.it, ...dedupTranslations.it, ...ownershipTranslations.it, ...planTranslations.it, ...readerTranslations.it, ...localTtsTranslations.it, ...shortcutTranslations.it, ...offlineTranslations.it }, fr: { ...fr, ...moreTranslations.fr, ...presentationTranslations.fr, ...editBookTranslations.fr, ...uploadQuotaTranslations.fr, ...accountStorageTranslations.fr, ...dedupTranslations.fr, ...ownershipTranslations.fr, ...planTranslations.fr, ...readerTranslations.fr, ...localTtsTranslations.fr, ...shortcutTranslations.fr, ...offlineTranslations.fr },
 };

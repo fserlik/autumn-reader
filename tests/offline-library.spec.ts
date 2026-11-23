@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { login, mockCloud } from "./helpers/cloud";
+import { login, mockCloud, setTestOffline } from "./helpers/cloud";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("autumn-language", "es"));
@@ -22,7 +22,7 @@ test("a cloud-only book can be prepared once and opened without a connection", a
   await expect(page.locator("#library-offline-status")).toBeHidden();
   await expect(page.locator(".cloud-badge.state-offline")).toHaveText(/Disponible sin conexión/);
 
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await expect(page.locator("#library-offline-title")).toHaveText("Tu biblioteca está lista sin conexión");
   await page.locator("#library-list .book-title").click();
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
@@ -32,7 +32,7 @@ test("a cloud-only book can be prepared once and opened without a connection", a
   await page.locator("#view-library .book-menu summary").click();
   await page.locator("#view-library .book-menu-options").getByRole("button", { name: "Favorito" }).click();
   await expect(page.locator("#library-sync-state")).toContainText("sincronizarán");
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect.poll(() => cloud.syncCount).toBeGreaterThan(0);
 });
@@ -45,7 +45,7 @@ test("a cloud-only book disappears from the device library when connectivity is 
   await page.locator('.nav-button[data-view="library"]').click();
   expect(cloud.downloads).toBe(0);
 
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await expect(page.locator("#library-list .library-book-card")).toHaveCount(0);
   await expect(page.locator("#library-list")).toContainText("no hay libros disponibles sin conexión");
   expect(cloud.downloads).toBe(0);

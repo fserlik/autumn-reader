@@ -1,9 +1,11 @@
 package app.autumnreader.reader
 
 import android.app.Activity
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -29,6 +31,7 @@ class NativeTtsSpeakArgs {
   var language: String = ""
   var rate: Double = 1.0
   var pitch: Double = 1.0
+  var volume: Double = 1.0
 }
 
 private data class PendingTtsInitialization(
@@ -43,11 +46,13 @@ private data class ActiveSpeech(
   val language: String,
   val rate: Float,
   val pitch: Float,
+  val volume: Float,
   var utteranceId: String,
 )
 
 @TauriPlugin
 class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), TextToSpeech.OnInitListener {
+  private val ttsLogTag = "AutumnReaderTTS"
   // Historical directory: renaming it would hide existing books from their owners.
   private val library by lazy { NativeLibrary(File(activity.filesDir, "drive-library")) }
   private val libraryExecutor = Executors.newSingleThreadExecutor()
@@ -73,15 +78,17 @@ class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), Tex
       pendingTtsInitialization.clear()
     }
     if (!ttsReady || engine == null) {
+      Log.e(ttsLogTag, "stage=initialize result=failed status=$status")
       pending.forEach { it.invoke.reject("TTS_INITIALIZATION_FAILED") }
       return
     }
+    Log.i(ttsLogTag, "stage=initialize result=ready")
     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(utteranceId: String) = Unit
       override fun onDone(utteranceId: String) = finishSpeech(utteranceId, "done")
       @Deprecated("Deprecated by Android")
       override fun onError(utteranceId: String) = failSpeech(utteranceId)
-      override fun onError(utteranceId: String, errorCode: Int) = failSpeech(utteranceId)
+      override fun onError(utteranceId: String, errorCode: Int) = failSpeech(utteranceId, "provider_error_$errorCode")
       override fun onStop(utteranceId: String, interrupted: Boolean) {
         val shouldResolve = synchronized(ttsLock) {
           activeSpeech?.utteranceId == utteranceId && !ttsPaused
@@ -144,24 +151,44 @@ class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), Tex
     completed?.invoke?.resolve(statusResult(status))
   }
 
-  private fun failSpeech(utteranceId: String) {
+  private fun failSpeech(utteranceId: String, reason: String = "provider_error") {
     val failed = synchronized(ttsLock) {
       activeSpeech?.takeIf { it.utteranceId == utteranceId }?.also {
         activeSpeech = null
         ttsPaused = false
       }
     }
+    if (failed != null) Log.w(ttsLogTag, "stage=playback result=failed reason=$reason")
     failed?.invoke?.reject("TTS_PLAYBACK_FAILED")
   }
 
   private fun configureSpeech(engine: TextToSpeech, speech: ActiveSpeech): Boolean {
-    if (engine.setSpeechRate(speech.rate.coerceIn(0.5f, 2.0f)) == TextToSpeech.ERROR) return false
-    if (engine.setPitch(speech.pitch.coerceIn(0.5f, 2.0f)) == TextToSpeech.ERROR) return false
+    if (engine.setSpeechRate(speech.rate.coerceIn(0.5f, 2.0f)) == TextToSpeech.ERROR) {
+      failSpeech(speech.utteranceId, "speech_rate_rejected")
+      return false
+    }
+    if (engine.setPitch(speech.pitch.coerceIn(0.5f, 2.0f)) == TextToSpeech.ERROR) {
+      failSpeech(speech.utteranceId, "pitch_rejected")
+      return false
+    }
     val selected = engine.voices?.firstOrNull { it.name == speech.voiceUri }
-    if (selected != null) return engine.setVoice(selected) != TextToSpeech.ERROR
+    if (selected != null) {
+      if (engine.setVoice(selected) == TextToSpeech.ERROR) {
+        failSpeech(speech.utteranceId, "selected_voice_rejected")
+        return false
+      }
+      return true
+    }
     if (speech.language.isNotBlank()) {
       val availability = engine.setLanguage(Locale.forLanguageTag(speech.language))
-      if (availability == TextToSpeech.LANG_MISSING_DATA || availability == TextToSpeech.LANG_NOT_SUPPORTED) return false
+      if (availability == TextToSpeech.LANG_MISSING_DATA) {
+        failSpeech(speech.utteranceId, "language_data_missing")
+        return false
+      }
+      if (availability == TextToSpeech.LANG_NOT_SUPPORTED) {
+        failSpeech(speech.utteranceId, "language_not_supported")
+        return false
+      }
     }
     return true
   }
@@ -171,8 +198,9 @@ class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), Tex
       failSpeech(speech.utteranceId)
       return
     }
-    val queued = engine.speak(speech.text, TextToSpeech.QUEUE_FLUSH, null, speech.utteranceId)
-    if (queued == TextToSpeech.ERROR) failSpeech(speech.utteranceId)
+    val parameters = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, speech.volume.coerceIn(0f, 1f)) }
+    val queued = engine.speak(speech.text, TextToSpeech.QUEUE_FLUSH, parameters, speech.utteranceId)
+    if (queued == TextToSpeech.ERROR) failSpeech(speech.utteranceId, "engine_speak_rejected")
   }
 
   @Command
@@ -242,6 +270,7 @@ class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), Tex
         language = args.language,
         rate = args.rate.toFloat(),
         pitch = args.pitch.toFloat(),
+        volume = args.volume.toFloat(),
         utteranceId = UUID.randomUUID().toString(),
       )
       synchronized(ttsLock) { activeSpeech = speech }

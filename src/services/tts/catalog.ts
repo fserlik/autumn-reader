@@ -1,10 +1,11 @@
 import data from "./catalog-data.json";
-import type { CatalogPackage, CatalogVoice, TtsEngineId } from "./types";
+import type { CatalogPackage, CatalogVoice, TtsEngineId, TtsRuntimePackage } from "./types";
 
-type CatalogData = { schemaVersion: number; runtimeVersion: string; packages: CatalogPackage[]; voices: CatalogVoice[] };
+type CatalogData = { schemaVersion: number; runtimeVersion: string; runtime: TtsRuntimePackage; packages: CatalogPackage[]; voices: CatalogVoice[] };
 const catalog = data as CatalogData;
 
 export const ttsRuntimeVersion = catalog.runtimeVersion;
+export const ttsRuntimePackage = Object.freeze(catalog.runtime);
 export const ttsPackages = Object.freeze(catalog.packages);
 /** Legacy metadata used only to recognize packages already present on disk. */
 export const knownVoices = Object.freeze(catalog.voices);

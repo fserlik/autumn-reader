@@ -40,6 +40,7 @@ class SystemTtsEngine implements TtsEngine {
       utterance.lang = voice?.lang ?? request.language;
       utterance.rate = request.rate;
       utterance.pitch = request.pitch ?? 1;
+      utterance.volume = request.volume ?? 1;
       utterance.onend = () => resolve();
       utterance.onerror = () => reject(new Error("TTS_SYNTHESIS_FAILED"));
       window.speechSynthesis.speak(utterance);
@@ -59,7 +60,7 @@ class SherpaTtsEngine implements TtsEngine {
   async detectAvailability(): Promise<boolean> {
     if (!supportsLocalNeuralTts()) return false;
     const runtime = await runtimeStatus();
-    return runtime.available && (this.id === "piper" ? runtime.supportsPiper : runtime.supportsKokoro);
+    return runtime.available && runtime.runtimeInstalled && (this.id === "piper" ? runtime.supportsPiper : runtime.supportsKokoro);
   }
 
   async voices(): Promise<CatalogVoice[]> { return (await importedVoices()).filter(voice => voice.engine === this.id); }

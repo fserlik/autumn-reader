@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { a, bookId, epubWithCoverFixture, login, mockCloud } from "./helpers/cloud";
+import { a, bookId, epubWithCoverFixture, login, mockCloud, setTestOffline } from "./helpers/cloud";
 import { samplePdf } from "./helpers/pdf";
 import JSZip from "jszip";
 
@@ -56,7 +56,7 @@ test("new device extracts real EPUB cover, title and author once, then shows the
   expect(await cachedBook(page)).toMatchObject({ title: "La hipótesis del amor", author: "Ali Hazelwood", version: 2 });
   expect((await cachedBook(page)).coverSize).toBeGreaterThan(0);
   expect(cloud.downloads).toBe(1);
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.reload();
   await page.locator('.nav-button[data-view="library"]').click();
   await expect(card.locator(".book-title")).toHaveText("La hipótesis del amor");
@@ -146,7 +146,7 @@ test("an already downloaded legacy row repairs its cover offline without a secon
     };
     open.onerror = () => reject(open.error);
   }));
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.reload(); await page.locator('.nav-button[data-view="library"]').click();
   await expect(page.locator(".library-book-card .book-title")).toHaveText("La hipótesis del amor");
   await expect(page.locator(".library-book-card .book-cover:not(.book-cover-fallback) > img")).toBeVisible();
@@ -201,7 +201,7 @@ test("31 cloud books recover covers in bounded background work and remain cached
   await expect(page.locator(".library-book-card .book-cover:not(.book-cover-fallback) > img")).toHaveCount(31, { timeout: 90_000 });
   await expect(page.locator(".library-book-card .library-book-author")).toHaveCount(31);
   expect(cloud.downloads).toBe(31);
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.reload(); await page.locator('.nav-button[data-view="library"]').click();
   await expect(page.locator(".library-book-card")).toHaveCount(31);
   await expect(page.locator(".library-book-card .book-cover:not(.book-cover-fallback) > img")).toHaveCount(31);

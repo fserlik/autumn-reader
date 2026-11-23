@@ -40,10 +40,10 @@ export function mountFolders(
   deleteBooksWithFolder: () => boolean = () => false,
   removeBooks: (books: StoredBook[]) => Promise<void> = async () => {},
 ): FolderUI {
-  parent.innerHTML = `<div class="folder-tools" hidden><button id="folder-rename" class="text-link" type="button">${t("editFolder")}</button><button id="folder-delete" class="text-link" type="button">${t("deleteFolder")}</button></div><form id="folder-form" hidden><label for="folder-name">${t("folderName")}</label><input id="folder-name" maxlength="100" required /><fieldset class="folder-color-field"><legend>${t("folderColor")}</legend><div id="folder-color-options" class="book-color-options"><button id="folder-color-auto" class="color-auto" type="button" aria-pressed="true">${t("automaticColor")}</button></div><label class="custom-color-label" for="folder-custom-color">${t("customColor")} <input id="folder-custom-color" type="color" value="#326fca" aria-label="${t("customColor")}" /></label></fieldset><button class="primary-button" type="submit">${t("saveFolder")}</button><button id="folder-cancel" class="secondary-button" type="button">${t("cancel")}</button></form>
-    <nav class="folder-breadcrumb" aria-label="${t("libraryLocation")}"><button id="folder-back" class="back-button" type="button" hidden>${t("backToLibrary")}</button><span id="folder-location"></span></nav>
+  parent.innerHTML = `<form id="folder-form" hidden><label for="folder-name">${t("folderName")}</label><input id="folder-name" maxlength="100" required /><fieldset class="folder-color-field"><legend>${t("folderColor")}</legend><div id="folder-color-options" class="book-color-options"><button id="folder-color-auto" class="color-auto" type="button" aria-pressed="true">${t("automaticColor")}</button></div><label class="custom-color-label" for="folder-custom-color">${t("customColor")} <input id="folder-custom-color" type="color" value="#326fca" aria-label="${t("customColor")}" /></label></fieldset><button class="primary-button" type="submit">${t("saveFolder")}</button><button id="folder-cancel" class="secondary-button" type="button">${t("cancel")}</button></form>
+    <nav class="folder-breadcrumb" aria-label="${t("libraryLocation")}"><button id="folder-back" class="back-button" type="button" hidden>${t("backToLibrary")}</button></nav>
     <section id="folder-section" aria-labelledby="folder-heading" hidden><div class="library-section-row folder-section-heading-row"><h3 id="folder-heading" class="library-section-heading">${t("yourFolders")}</h3><button id="folder-new" class="secondary-button" type="button">${t("newFolder")}</button></div><div id="folder-grid" class="folder-grid"></div></section>
-    <div id="folder-books-heading-row" class="library-section-row library-books-heading-row"><h3 id="folder-books-heading" class="library-section-heading"></h3><div id="library-tools-slot"></div></div>`;
+    <div id="folder-books-heading-row" class="library-section-row library-books-heading-row"><div class="folder-heading-line"><h3 id="folder-books-heading" class="library-section-heading"></h3><div class="folder-tools" hidden><details id="folder-actions" class="folder-actions"><summary title="${t("folderActions")}" aria-label="${t("folderActions")}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="folder-actions-menu"><button id="folder-rename" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="m14 5 5 5M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2z"/></svg>${t("editFolder")}</button><button id="folder-delete" class="folder-delete-action" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m3 4v6m6-6v6"/></svg>${t("deleteFolder")}</button></div></details></div></div><div id="library-tools-slot"></div></div>`;
   const tools = parent.querySelector<HTMLElement>(".folder-tools")!;
   const create = parent.querySelector<HTMLButtonElement>("#folder-new")!;
   const form = parent.querySelector<HTMLFormElement>("#folder-form")!;
@@ -53,6 +53,7 @@ export function mountFolders(
   const custom = parent.querySelector<HTMLInputElement>("#folder-custom-color")!;
   const rename = parent.querySelector<HTMLButtonElement>("#folder-rename")!;
   const remove = parent.querySelector<HTMLButtonElement>("#folder-delete")!;
+  const actions = parent.querySelector<HTMLDetailsElement>("#folder-actions")!;
   const back = parent.querySelector<HTMLButtonElement>("#folder-back")!;
   const breadcrumb = parent.querySelector<HTMLElement>(".folder-breadcrumb")!;
   const section = parent.querySelector<HTMLElement>("#folder-section")!;
@@ -78,7 +79,7 @@ export function mountFolders(
   let assignments = new Map<string, string | null>();
   let currentFolder: string | null = null;
   const selected = (): LibraryFolder | undefined => items.find(f => f.id === currentFolder);
-  const updateActions = (): void => { const inactive = !selected(); tools.hidden = rename.hidden = remove.hidden = inactive; };
+  const updateActions = (): void => { const inactive = !selected(); if (inactive) actions.open = false; tools.hidden = inactive; };
   const activeFolder = (book: StoredBook): string | null => assignments.get(book.id) ?? null;
   const open = (id: string | null): void => {
     currentFolder = id;
@@ -106,6 +107,7 @@ export function mountFolders(
     update(books, query, visibleBookCount) {
       knownBooks = books;
       const root = currentFolder === null, folder = selected();
+      parent.closest<HTMLElement>(".library-view")!.dataset.folderOpen = String(!root);
       const counts = new Map<string, number>();
       for (const book of books) {
         const id = activeFolder(book);
@@ -142,7 +144,6 @@ export function mountFolders(
       }));
       back.hidden = root;
       breadcrumb.hidden = root;
-      parent.querySelector<HTMLElement>("#folder-location")!.textContent = root ? "" : t("folderLocation", { name: folder?.name ?? "" });
       heading.textContent = `${query ? t("bookResults") : folder?.name ?? t("unfiledBooks")} (${visibleBookCount})`;
       const hideEmpty = root && visibleFolders.length > 0 && visibleBookCount === 0;
       // Search and sorting live in this row too, so keep them reachable even
@@ -237,7 +238,7 @@ export function mountFolders(
   });
   back.addEventListener("click", () => open(null));
   create.addEventListener("click", () => { editing = undefined; name.value = ""; selectedColor = null; showColors(); form.hidden = false; name.focus(); });
-  rename.addEventListener("click", () => { editing = selected(); name.value = editing?.name ?? ""; selectedColor = hexColor(editing?.color); custom.value = selectedColor ?? "#326fca"; showColors(); form.hidden = false; name.focus(); });
+  rename.addEventListener("click", () => { actions.open = false; editing = selected(); name.value = editing?.name ?? ""; selectedColor = hexColor(editing?.color); custom.value = selectedColor ?? "#326fca"; showColors(); form.hidden = false; name.focus(); });
   parent.querySelector("#folder-cancel")!.addEventListener("click", () => { form.hidden = true; });
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -245,6 +246,7 @@ export function mountFolders(
     void (editing ? folders.save({ ...editing, name: name.value.trim(), color: selectedColor }) : folders.create(name.value, selectedColor)).then(async () => { form.hidden = true; await ui.reload(); }).catch((error: unknown) => report(error instanceof Error ? error.message : t("saveFolderFailed"))).finally(() => { submit.disabled = false; });
   });
   remove.addEventListener("click", () => {
+    actions.open = false;
     const folder = selected(); if (!folder) return;
     const deleteBooks = deleteBooksWithFolder();
     void confirm(deleteBooks).then(async yes => {
@@ -253,6 +255,12 @@ export function mountFolders(
       await folders.save({ ...folder, deleted_at: new Date().toISOString() });
       await ui.reload();
     }).catch((error: unknown) => report(error instanceof Error ? error.message : t("deleteFolderFailed")));
+  });
+  tools.addEventListener("keydown", event => {
+    if (event.key === "Escape" && actions.open) { event.preventDefault(); actions.open = false; actions.querySelector("summary")?.focus(); }
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!tools.contains(event.target as Node)) actions.open = false;
   });
   updateActions();
   return ui;

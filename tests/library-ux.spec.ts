@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { epubFixture, login, mockCloud } from "./helpers/cloud";
+import { epubFixture, login, mockCloud, setTestOffline } from "./helpers/cloud";
 
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("autumn-language", "es")); });
 
@@ -46,8 +46,9 @@ test("desktop library grid/list, sorting, cloud state and folder drag persist of
   await page.locator("#folder-new").click(); await page.locator("#folder-name").fill("Filosofía");
   await page.locator('#folder-form [type="submit"]').click();
   const tile = page.locator(".folder-tile"); await expect(tile).toHaveCount(1);
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   const cover = page.locator("#library-list .library-book-card").first().locator(".book-cover");
+  await cover.scrollIntoViewIfNeeded();
   const source = await cover.boundingBox(), target = await tile.boundingBox();
   expect(source).toBeTruthy(); expect(target).toBeTruthy();
   await page.mouse.move(source!.x + source!.width / 2, source!.y + source!.height / 2);
@@ -68,7 +69,7 @@ test("desktop library grid/list, sorting, cloud state and folder drag persist of
   await expect(page.locator("#library-sort")).toHaveValue("title-asc");
   await expect(page.locator(".folder-count")).toHaveText("1 libro");
   await tile.click(); await expect(page.locator("#library-list .book-title")).toHaveText("Alpha");
-  await context.setOffline(false);
+  await setTestOffline(page,false);
 });
 
 test("desktop General can delete a folder together with its books", async ({ page }, info) => {
@@ -86,6 +87,7 @@ test("desktop General can delete a folder together with its books", async ({ pag
   await page.locator("#general-delete-folder-books").check();
   await page.locator('.nav-button[data-view="library"]').click();
   await tile.click();
+  await page.locator("#folder-actions summary").click();
   await page.locator("#folder-delete").click();
   await expect(page.locator("#confirm-message")).toContainText("todos los libros");
   await page.locator("#confirm-accept").click();
@@ -101,6 +103,60 @@ test("touch library keeps its folder selector and does not start desktop preview
   await page.locator('.nav-button[data-view="library"]').click();
   await expect(page.locator("#library-list .book-folder")).toBeVisible();
   await expect(page.locator(".book-drag-preview")).toHaveCount(0);
+});
+
+test("grid cards expose the list reading-state selector and keep state in sync", async ({ page }, info) => {
+  await mockCloud(page, true); await page.goto("/"); await login(page);
+  await page.locator("#file-input").setInputFiles({ name: "Grid status.epub", mimeType: "application/epub+zip", buffer: await epubFixture() });
+  await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
+  await page.locator(info.project.name === "desktop" ? "#desktop-reader-back" : "#back-button").click();
+  await page.locator('.nav-button[data-view="library"]').click();
+  const card = page.locator("#library-list .library-book-card").first();
+  await expect(page.locator("#library-list")).toHaveAttribute("data-layout", "grid");
+  const status = card.locator(".book-status-menu");
+  const folder = card.locator(".book-folder-control");
+  await expect(status.locator(".select-menu-trigger")).toBeVisible();
+  await expect(status.locator(".book-status-dot")).toBeVisible();
+  await expect(status.locator(".select-menu-chevron")).toBeVisible();
+  await expect(folder.locator(".book-folder-trigger")).toBeVisible();
+  const folderBefore = await folder.locator(".book-folder-label").textContent();
+  await status.locator(".select-menu-trigger").click();
+  await status.locator('.select-menu-option[data-value="finished"]').click();
+  await expect(card).toHaveAttribute("data-reading-state", "finished");
+  await expect(status).toHaveAttribute("data-value", "finished");
+  await expect(folder.locator(".book-folder-label")).toHaveText(folderBefore!);
+  await expect(page.locator("#view-library")).toBeVisible();
+  await page.locator("#library-list-button").click();
+  await expect(page.locator("#library-list")).toHaveAttribute("data-layout", "list");
+  await expect(card.locator(".book-status-menu")).toHaveAttribute("data-value", "finished");
+  await card.locator(".book-status-menu .select-menu-trigger").click();
+  await card.locator('.book-status-menu .select-menu-option[data-value="reading"]').click();
+  await expect(card).toHaveAttribute("data-reading-state", "reading");
+  await page.locator("#library-grid-button").click();
+  await expect(card.locator(".book-status-menu")).toHaveAttribute("data-value", "reading");
+  await page.reload();
+  await page.locator('.nav-button[data-view="library"]').click();
+  await expect(page.locator("#library-list")).toHaveAttribute("data-layout", "grid");
+  await expect(page.locator("#library-list .book-status-menu")).toHaveAttribute("data-value", "reading");
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const geometry = await card.locator(".library-book-controls").evaluate(controls => {
+      const box = controls.getBoundingClientRect();
+      const selectors = [...controls.children].filter(child => child.matches(".book-status-menu, .book-folder-control"));
+      return { width: box.width, scrollWidth: controls.scrollWidth,
+        children: selectors.map(child => {
+          const rect = child.getBoundingClientRect(); return { left: rect.left, right: rect.right, width: rect.width };
+        }),
+        childrenFit: selectors.every(child => {
+          const rect = child.getBoundingClientRect(); return rect.left >= box.left - 1 && rect.right <= box.right + 1;
+        }) };
+    });
+    expect(geometry.width).toBeGreaterThan(0);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width + 1);
+    expect(geometry.childrenFit, `${width}px: ${JSON.stringify(geometry)}`).toBe(true);
+  }
 });
 
 test("a legacy IndexedDB EPUB with empty MIME and missing format can still sync", async ({ page }, info) => {
@@ -156,7 +212,8 @@ test("desktop drop outside a folder cancels, while a cloud book drop queues and 
   await page.locator("#folder-new").click(); await page.locator("#folder-name").fill("To read");
   await page.locator('#folder-form [type="submit"]').click();
   const tile = page.locator(".folder-tile"); await expect(tile).toHaveCount(1);
-  const source = await page.locator("#library-list .book-cover").boundingBox(), target = await tile.boundingBox();
+  const cover = page.locator("#library-list .book-cover"); await cover.scrollIntoViewIfNeeded();
+  const source = await cover.boundingBox(), target = await tile.boundingBox();
   expect(source).toBeTruthy(); expect(target).toBeTruthy();
   const x = source!.x + source!.width / 2, y = source!.y + source!.height / 2;
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 25, y + 25);
@@ -164,9 +221,10 @@ test("desktop drop outside a folder cancels, while a cloud book drop queues and 
   await page.mouse.move(500, 60); await page.mouse.up();
   await expect(tile.locator(".folder-count")).toHaveText("0 libros");
   await expect(page.locator(".book-drag-preview")).toHaveCount(0);
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await expect(page.locator("#connection-status")).toBeVisible();
-  const offlineSource = await page.locator("#library-list .book-cover").boundingBox(), offlineTarget = await tile.boundingBox();
+  const offlineCover = page.locator("#library-list .book-cover"); await offlineCover.scrollIntoViewIfNeeded();
+  const offlineSource = await offlineCover.boundingBox(), offlineTarget = await tile.boundingBox();
   expect(offlineSource).toBeTruthy(); expect(offlineTarget).toBeTruthy();
   const offlineX = offlineSource!.x + offlineSource!.width / 2, offlineY = offlineSource!.y + offlineSource!.height / 2;
   await page.mouse.move(offlineX, offlineY); await page.mouse.down(); await page.mouse.move(offlineX + 25, offlineY + 25);
@@ -174,6 +232,6 @@ test("desktop drop outside a folder cancels, while a cloud book drop queues and 
   await expect(tile).toHaveClass(/drop-target/); await page.mouse.up();
   await expect(tile.locator(".folder-count")).toHaveText("1 libro");
   expect(cloud.folderMembers.size).toBe(0);
-  await context.setOffline(false); await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await setTestOffline(page,false); await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect.poll(() => cloud.folderMembers.size).toBe(1);
 });

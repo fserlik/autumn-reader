@@ -23,15 +23,18 @@ export function pageTurnSheetTransform(x:number,width:number,direction:-1|1):str
 /** EPUB.js does not currently enable its font-load resize listener. Wait for
  * the iframe's fonts and two paint frames before it is measured or revealed,
  * otherwise a page-turn preview can briefly use fallback font metrics. */
-export async function waitForStableTypography(document: Document): Promise<void> {
+async function waitForTypographyFrames(document: Document, frameCount: number): Promise<void> {
   try { await document.fonts?.ready; } catch { /* A failed book font falls back safely. */ }
   const frame = () => new Promise<void>(resolve => {
     const frameWindow = document.defaultView;
     if (frameWindow) frameWindow.requestAnimationFrame(() => resolve());
     else requestAnimationFrame(() => resolve());
   });
-  await frame();
-  await frame();
+  for (let index = 0; index < frameCount; index++) await frame();
+}
+
+export async function waitForStableTypography(document: Document): Promise<void> {
+  await waitForTypographyFrames(document, 2);
 }
 
 type PageMoveLifecycle = {
@@ -49,6 +52,7 @@ type PageMoveLifecycle = {
 export async function settledPageMove(
   lifecycle: PageMoveLifecycle,
   timeoutMs = 750,
+  paintFrames = 2,
 ): Promise<void> {
   let destinationConfirmed = false;
   let releaseRelocated!: () => void;
@@ -73,7 +77,7 @@ export async function settledPageMove(
         }),
       ]);
     }
-    await Promise.all(lifecycle.documents().map(waitForStableTypography));
+    await Promise.all(lifecycle.documents().map(document => waitForTypographyFrames(document, paintFrames)));
   } finally {
     if (timeout !== undefined) globalThis.clearTimeout(timeout);
     lifecycle.offRelocated(onRelocated);

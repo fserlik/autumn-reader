@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { mockCloud, login, epubFixture, a } from "./helpers/cloud";
+import { mockCloud, login, epubFixture, a, setTestOffline } from "./helpers/cloud";
 
 test("profile loads account collections lazily, saves identity, works offline, and isolates another account", async ({ page, context }, testInfo) => {
   const cloud = await mockCloud(page);
@@ -52,7 +52,7 @@ test("profile loads account collections lazily, saves identity, works offline, a
   expect(cloud.downloads).toBe(1);
   await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
   await expect(page.locator("#view-profile")).toBeVisible();
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await page.reload();
   await expect(page.locator("#profile-name")).toHaveText("Facundo");
   await expect(page.locator("#profile-favorites .book-title")).toHaveText("Cloud EPUB");
@@ -66,7 +66,7 @@ test("profile loads account collections lazily, saves identity, works offline, a
   await page.locator("#profile-favorites .book-title").click();
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
   expect(cloud.downloads).toBe(1);
-  await context.setOffline(false);
+  await setTestOffline(page,false);
   await page.locator("#desktop-reader-back:visible, #back-button:visible").click();
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
@@ -93,7 +93,7 @@ test("local favorites and finished books appear in profile without cloud uploads
   await page.locator('.nav-button[data-view="profile"]').click();
   await expect(page.locator("#profile-favorites .book-title")).toHaveText("Local favorite");
   await expect(page.locator("#profile-completed-count")).toHaveText("1");
-  await context.setOffline(true);
+  await setTestOffline(page,true);
   await expect(page.locator("#view-profile .book-status, #view-profile .favorite-button, #view-profile .book-cloud-button")).toHaveCount(0);
   await page.locator('.nav-button[data-view="library"]').click();
   await page.locator("#library-list .book-menu-options").getByRole("button", { name: "Quitar favorito", includeHidden: true }).dispatchEvent("click");
@@ -184,11 +184,42 @@ test("settings separate account, page, and interface and support keyboard naviga
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#settings-tts-tab")).toHaveAttribute("aria-selected","true");
   await expect(page.locator("#settings-tts-tab")).toHaveText("TTS");
-  await expect(page.locator("#settings-tts-panel .tts-engine-options")).toBeVisible();
+  await expect(page.locator("#settings-tts-panel #tts-engine-manager")).toBeVisible();
+  await expect(page.locator("#settings-tts-panel .tts-engine-card")).toHaveCount(desktop ? 3 : 1);
   await expect(page.locator("#settings-tts-panel #tts-voice-library")).toBeVisible();
   await expect(page.locator("#settings-tts-panel #tts-voice-catalog")).toHaveCount(0);
   await expect(page.locator("#settings-tts-panel #tts-rate-reader")).toHaveCount(0);
-  await expect(page.locator(".tts-settings-sheet")).toHaveCSS("border-top-width", "1px");
+  await expect(page.locator("#settings-tts-panel #tts-default-rate")).toBeVisible();
+  await expect(page.locator("#settings-tts-panel #tts-volume")).toBeVisible();
+  await expect(page.locator(".tts-engine-panel")).toHaveCSS("border-top-width", "1px");
+  const voiceLayout = await page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>(".tts-voices-panel")!;
+    const playback = document.querySelector<HTMLElement>(".tts-playback-panel")!;
+    const header = document.querySelector<HTMLElement>(".tts-catalog-heading")!;
+    const search = document.querySelector<HTMLInputElement>("#tts-voice-search")!;
+    const scroll = document.querySelector<HTMLElement>("#tts-voice-scroll")!;
+    const root = document.querySelector<HTMLElement>("#tts-voice-library")!;
+    const original = [...root.childNodes].map(node => node.cloneNode(true));
+    const heights: number[] = [];
+    for (const count of [0, 1, 5, 20, 100]) {
+      root.replaceChildren(...Array.from({ length: count }, (_, index) => {
+        const row = document.createElement("article"); row.className = "tts-voice-entry";
+        row.innerHTML = `<span class="tts-voice-preview"></span><div class="tts-voice-identity"><h4>Voice ${index + 1}</h4><p>English (United States) · System</p></div><div class="tts-voice-details"><span>Installed</span></div><div class="tts-voice-actions"></div>`;
+        return row;
+      }));
+      heights.push(panel.getBoundingClientRect().height);
+    }
+    root.replaceChildren(...original);
+    scroll.scrollTop = scroll.scrollHeight;
+    const moved = scroll.scrollTop > 0;
+    const headerVisible = header.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().top + 1;
+    return { heights, panelHeight: panel.getBoundingClientRect().height, playbackHeight: playback.getBoundingClientRect().height, moved, headerOutsideList: header.contains(search) && !scroll.contains(header), headerVisible };
+  });
+  expect(new Set(voiceLayout.heights).size).toBe(1);
+  if (desktop) expect(voiceLayout.panelHeight).toBe(voiceLayout.playbackHeight);
+  expect(voiceLayout.moved).toBeTruthy();
+  expect(voiceLayout.headerOutsideList).toBeTruthy();
+  expect(voiceLayout.headerVisible).toBeTruthy();
   if (desktop) await page.screenshot({path:testInfo.outputPath("settings-tts.png"), fullPage:true});
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#settings-interface-tab")).toHaveAttribute("aria-selected","true");
@@ -228,7 +259,7 @@ test("desktop General settings stays readable at the minimum window size", async
   await login(page);
   await page.locator('.nav-button[data-view="settings"]').click();
   await expect(page.locator("#settings-general-panel")).toBeVisible();
-  await expect(page.locator(".general-setting-row")).toHaveCount(7);
+  await expect(page.locator("#settings-general-panel .general-setting-row")).toHaveCount(7);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   expect(await page.locator("#general-minimize-tray").evaluate(input => input.getBoundingClientRect().right <= innerWidth)).toBeTruthy();
   await page.screenshot({ path: testInfo.outputPath("settings-general-760.png") });
@@ -249,6 +280,6 @@ test("avatar uploads PNG when the WebView cannot encode WebP", async ({page,cont
   await expect(page.locator("#profile-photo")).toBeVisible();
   expect(cloud.avatarUploads[0].contentType).toBe("image/png");
   expect(cloud.avatarUploads[0].size).toBeLessThanOrEqual(512*1024);
-  await context.setOffline(true); await page.reload();
+  await setTestOffline(page,true); await page.reload();
   await expect.poll(() => page.locator("#profile-photo").evaluate((image:HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
 });

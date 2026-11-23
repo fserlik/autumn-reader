@@ -4,6 +4,8 @@ import { CloudError } from "../errors";
 import { localGet, localPut } from "../local/database";
 
 export type PlanCode = "free" | "premium";
+// Decimal cloud-storage quotas mirror private.access_tiers on the server.
+export const CLOUD_STORAGE_BYTES = { free: 500_000_000, premium: 10_000_000_000 } as const;
 export type PlanFeature = "advanced_themes" | "advanced_stats";
 export interface PlanDefinition {
   code: PlanCode;
@@ -65,7 +67,7 @@ const canonicalCatalog: Record<PlanCode, PlanDefinition> = {
     code: "free",
     monthly_usd_cents: 0,
     lifetime_usd_cents: null,
-    cloud_bytes: 1_073_741_824,
+    cloud_bytes: CLOUD_STORAGE_BYTES.free,
     max_devices: 2,
     advanced_themes: false,
     advanced_stats: false,
@@ -79,12 +81,12 @@ const canonicalCatalog: Record<PlanCode, PlanDefinition> = {
     code: "premium",
     monthly_usd_cents: 599,
     lifetime_usd_cents: 11_999,
-    cloud_bytes: 26_843_545_600,
+    cloud_bytes: CLOUD_STORAGE_BYTES.premium,
     max_devices: null,
     advanced_themes: true,
     advanced_stats: true,
     translation_monthly_characters: 20_000,
-    cloud_tts_monthly_characters: 25_000,
+    cloud_tts_monthly_characters: 0,
     sync_enabled: true,
     offline_enabled: true,
     notes_and_highlights_enabled: true,
