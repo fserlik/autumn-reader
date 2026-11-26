@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#351b1f" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Autumn Reader · Sandbox payment</title>
+  <link rel="icon" type="image/png" href="./autumn-leaf.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="checkout-page">
+  <main class="checkout-shell" aria-labelledby="result-title">
+    <img class="checkout-leaf" src="./autumn-leaf.png" alt="" />
+    <p class="section-label">Autumn Reader · Sandbox</p>
+    <h1 id="result-title" aria-live="polite"></h1>
+    <p id="result-status" class="checkout-status" role="status" aria-live="polite"></p>
+    <a class="text-link" href="autumnreader://" id="return-app"></a>
+    <span aria-hidden="true"> · </span>
+    <a class="text-link" href="./" id="return-site"></a>
+  </main>
+  <script>
+    (() => {
+      const copy = {
+        en: { title: "Autumn Reader · Sandbox payment", received: "Payment received", receivedText: "Return to Autumn Reader. Premium access appears only after our server verifies the payment.", cancelled: "Checkout closed", cancelledText: "No payment was confirmed. You can return to Autumn Reader and choose a plan later.", app: "Return to Autumn Reader", site: "Visit Autumn Reader" },
+        es: { title: "Autumn Reader · Pago de prueba", received: "Pago recibido", receivedText: "Vuelve a Autumn Reader. Premium aparecerá únicamente cuando nuestro servidor verifique el pago.", cancelled: "Pago cerrado", cancelledText: "No se confirmó ningún pago. Puedes volver a Autumn Reader y elegir un plan más tarde.", app: "Volver a Autumn Reader", site: "Visitar Autumn Reader" },
+        it: { title: "Autumn Reader · Pagamento Sandbox", received: "Pagamento ricevuto", receivedText: "Torna ad Autumn Reader. Premium apparirà solo dopo la verifica del pagamento da parte del server.", cancelled: "Pagamento chiuso", cancelledText: "Il pagamento non è stato confermato. Puoi tornare ad Autumn Reader e scegliere un piano più tardi.", app: "Torna ad Autumn Reader", site: "Visita Autumn Reader" },
+        fr: { title: "Autumn Reader · Paiement Sandbox", received: "Paiement reçu", receivedText: "Revenez à Autumn Reader. Premium apparaîtra uniquement après vérification du paiement par notre serveur.", cancelled: "Paiement fermé", cancelledText: "Aucun paiement n’a été confirmé. Vous pouvez revenir à Autumn Reader et choisir une offre plus tard.", app: "Revenir à Autumn Reader", site: "Visiter Autumn Reader" },
+      };
+      const params = new URLSearchParams(location.search);
+      const requested = params.get("lang") || localStorage.getItem("autumn-site-language") || "en";
+      const lang = Object.hasOwn(copy, requested) ? requested : "en";
+      const theme = params.get("theme") === "dark" ? "dark" : "light";
+      const text = copy[lang];
+      const confirmed = params.get("state") === "confirmed";
+      document.documentElement.lang = lang;
+      document.documentElement.dataset.theme = theme;
+      document.title = text.title;
+      document.querySelector("#result-title").textContent = confirmed ? text.received : text.cancelled;
+      document.querySelector("#result-status").textContent = confirmed ? text.receivedText : text.cancelledText;
+      document.querySelector("#return-app").textContent = text.app;
+      document.querySelector("#return-site").textContent = text.site;
+    })();
+  </script>
+</body>
+</html>

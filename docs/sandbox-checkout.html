@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#351b1f" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Autumn Reader · Secure Sandbox checkout</title>
+  <link rel="icon" type="image/png" href="./autumn-leaf.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="checkout-page" data-checkout-page="checkout">
+  <main class="checkout-shell" aria-labelledby="checkout-title">
+    <img class="checkout-leaf" src="./autumn-leaf.png" alt="" />
+    <p class="section-label">Autumn Reader · Sandbox</p>
+    <h1 id="checkout-title">Opening secure checkout</h1>
+    <p id="checkout-status" class="checkout-status" role="status" aria-live="polite">Premium access updates after Paddle confirms your payment.</p>
+    <a class="text-link" href="autumnreader://" data-return-app>Return to Autumn Reader</a>
+    <span aria-hidden="true"> · </span>
+    <a class="text-link" href="./" data-return-site>Visit Autumn Reader</a>
+  </main>
+  <script>
+    (() => {
+      const copy = {
+        en: { title: "Autumn Reader · Secure Sandbox checkout", opening: "Opening secure checkout", waiting: "Premium access updates after Paddle confirms your payment.", incomplete: "This Sandbox checkout link is incomplete. Return to Autumn Reader and try again.", received: "Payment received. Premium access appears only after our server verifies the payment.", error: "Paddle could not open checkout. Return to Autumn Reader and try again.", app: "Return to Autumn Reader", site: "Visit Autumn Reader" },
+        es: { title: "Autumn Reader · Pago de prueba seguro", opening: "Abriendo el pago seguro", waiting: "El acceso Premium se actualizará cuando Paddle confirme el pago.", incomplete: "El enlace de prueba está incompleto. Vuelve a Autumn Reader e inténtalo otra vez.", received: "Pago recibido. Premium aparecerá únicamente cuando nuestro servidor verifique el pago.", error: "Paddle no pudo abrir el pago. Vuelve a Autumn Reader e inténtalo otra vez.", app: "Volver a Autumn Reader", site: "Visitar Autumn Reader" },
+        it: { title: "Autumn Reader · Pagamento Sandbox sicuro", opening: "Apertura del pagamento sicuro", waiting: "L'accesso Premium si aggiornerà quando Paddle confermerà il pagamento.", incomplete: "Il link Sandbox è incompleto. Torna ad Autumn Reader e riprova.", received: "Pagamento ricevuto. Premium apparirà solo dopo la verifica del pagamento da parte del server.", error: "Paddle non è riuscito ad aprire il pagamento. Torna ad Autumn Reader e riprova.", app: "Torna ad Autumn Reader", site: "Visita Autumn Reader" },
+        fr: { title: "Autumn Reader · Paiement Sandbox sécurisé", opening: "Ouverture du paiement sécurisé", waiting: "L’accès Premium sera actualisé après confirmation du paiement par Paddle.", incomplete: "Ce lien Sandbox est incomplet. Revenez à Autumn Reader et réessayez.", received: "Paiement reçu. Premium apparaîtra uniquement après vérification du paiement par notre serveur.", error: "Paddle n’a pas pu ouvrir le paiement. Revenez à Autumn Reader et réessayez.", app: "Revenir à Autumn Reader", site: "Visiter Autumn Reader" },
+      };
+      const params = new URLSearchParams(location.search);
+      const requested = params.get("lang") || localStorage.getItem("autumn-site-language") || "en";
+      const lang = Object.hasOwn(copy, requested) ? requested : "en";
+      const theme = params.get("theme") === "dark" ? "dark" : "light";
+      const strings = copy[lang];
+      document.documentElement.lang = lang;
+      document.documentElement.dataset.theme = theme;
+      document.title = strings.title;
+      document.querySelector("#checkout-title").textContent = strings.opening;
+      const status = document.querySelector("#checkout-status");
+      status.textContent = strings.waiting;
+      document.querySelector("[data-return-app]").textContent = strings.app;
+      document.querySelector("[data-return-site]").textContent = strings.site;
+      document.querySelector("[data-return-app]").href = "autumnreader://";
+
+      const transactionId = params.get("_ptxn");
+      const suppliedToken = params.get("paddle_client_token");
+      const token = suppliedToken || "test_96b3a417b190b44dd733723d5e6";
+      const environment = params.get("paddle_environment");
+      const error = () => { status.textContent = strings.error; document.body.dataset.checkoutError = "true"; };
+      const resultUrl = state => {
+        const result = new URL("./sandbox-payment-result.html", location.href);
+        result.searchParams.set("state", state); result.searchParams.set("lang", lang); result.searchParams.set("theme", theme);
+        return result.toString();
+      };
+      if (!/^txn_[a-z0-9]{26}$/.test(transactionId || "") || !/^test_[a-zA-Z0-9]{27}$/.test(token) || (environment && environment !== "sandbox")) {
+        status.textContent = strings.incomplete;
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
+      script.onload = () => {
+        Paddle.Environment.set("sandbox");
+        Paddle.Initialize({
+          token,
+          eventCallback(event) {
+            if (event.name === "checkout.completed") {
+              status.textContent = strings.received;
+              location.assign(resultUrl("confirmed"));
+            } else if (event.name === "checkout.closed") {
+              location.assign(resultUrl("cancelled"));
+            } else if (event.name === "checkout.error") error();
+          },
+        });
+        Paddle.Checkout.open({ transactionId, settings: { successUrl: resultUrl("confirmed") } });
+      };
+      script.onerror = error;
+      document.head.append(script);
+    })();
+  </script>
+</body>
+</html>
