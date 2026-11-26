@@ -1,133 +1,116 @@
 const translations = {
-  "en": {
-    "meta.title": "Autumn Reader · Your books, your reading space",
-    "meta.description": "Read PDF and EPUB books with progress, favorites, notes and customizable reading.",
-    "skip": "Skip to content",
-    "brand.aria": "Autumn Reader, home",
-    "nav.aria": "Main navigation",
-    "nav.downloads": "Downloads",
-    "nav.app": "The app",
-    "nav.privacy": "Privacy",
-    "hero.overline": "A library that feels like yours",
-    "hero.title": "Your books. Your notes. Your reading space.",
-    "hero.lead": "Import PDF and EPUB books, keep your progress, favorites and notes together, and read from a library that feels like your own.",
-    "hero.choose": "Get the app",
-    "hero.learn": "See what it can do",
-    "hero.caption": "Stories for every season.",
-    "downloads.label": "Start reading",
-    "downloads.title": "Get Autumn Reader",
-    "downloads.choose": "Get the version made for the device you are using.",
-    "downloads.available": "Available",
-    "downloads.soon": "Coming soon",
-    "downloads.microsoft.title": "Autumn Reader for PC",
-    "downloads.microsoft.body": "Download Autumn Reader securely from the Microsoft Store for Windows.",
-    "downloads.microsoft.button": "Get it from Microsoft Store",
-    "downloads.play.title": "Autumn Reader for mobile",
-    "downloads.play.body": "The Android version is on its way. It will be available on Google Play soon.",
-    "downloads.play.button": "Coming soon to Google Play",
-    "downloads.desktop.note": "Using a phone? Visit this page from your mobile device to see the mobile version.",
-    "features.label": "Built around your library",
-    "features.title": "More than a reader. A home for the books you already own.",
-    "features.intro": "Import PDF and EPUB files, keep them organized, and return to the exact place where you stopped. Autumn Reader is designed to stay out of the way while you read.",
-    "features.formats.kicker": "PDF + EPUB",
-    "features.formats.title": "Your books, in one library",
-    "features.formats.body": "Add multiple PDF and EPUB books from your device. Covers, recent reads and favorites make it easy to find your way back.",
-    "features.progress.kicker": "Reading progress",
-    "features.progress.title": "Continue where you left off",
-    "features.progress.body": "Autumn Reader saves your position as you read, so reopening a book takes you back to your last page or section.",
-    "features.notes.kicker": "Notes",
-    "features.notes.title": "Keep ideas attached to the text",
-    "features.notes.body": "Select a passage, choose a marker color and write a note. Open your notes later and jump straight back to the passage.",
-    "features.reader.kicker": "Reader controls",
-    "features.reader.title": "Make the page comfortable",
-    "features.reader.body": "Adjust text size and book font when the format allows it, and switch between light and dark themes from the app settings.",
-    "features.languages.kicker": "4 languages",
-    "features.languages.title": "Use Autumn Reader in your language",
-    "features.languages.body": "The app interface is available in English, Spanish, Italian and French.",
-    "workflow.label": "How it works",
-    "workflow.title": "From file to reading in a few steps.",
-    "workflow.add.title": "Add your books",
-    "workflow.add.body": "Choose one or several PDF or EPUB files from your device.",
-    "workflow.organize.title": "Build your space",
-    "workflow.organize.body": "Your library keeps covers, favorites and recent books together.",
-    "workflow.read.title": "Read and return",
-    "workflow.read.body": "Your progress and notes stay ready for the next time you open the book.",
-    "footer.tagline": "An open-source reader for your own book collection.",
-    "footer.privacy": "Privacy policy",
-    "footer.source": "Source code",
-    "footer.contact": "Contact"
+  en: {
+    "meta.title":"Autumn Reader · Your books, your reading space", "meta.description":"A calm home for your PDF and EPUB books. Read, take notes and pick up where you left off.",
+    "skip":"Skip to content", "brand.aria":"Autumn Reader, home", "nav.aria":"Main navigation", "nav.documentation":"Documentation", "nav.plans":"Plans", "nav.downloads":"Downloads", "language.label":"Choose language", "theme.dark":"Use dark theme", "theme.light":"Use light theme",
+    "hero.overline":"A little more room for reading", "hero.title":"Your books.\nYour own rhythm.", "hero.lead":"A calm reader for the PDF and EPUB books you already have. Keep your library close, make the page comfortable, and come back to the thought you marked.", "hero.download":"Find your download", "hero.features":"Explore the reader", "hero.note":"Windows · Android", "hero.imageAlt":"Autumn Reader displaying an adaptable PDF as an editorial reading page", "hero.caption":"A quieter page, shaped around the way you read.",
+    "features.aria":"Reading features", "features.overline":"Made for the way you read", "features.title":"The things that make a reading space yours.", "features.lead":"Keep your books close. Let the tools stay quiet until you need them.",
+    "feature.library.kicker":"Your library", "feature.library.title":"A library of your own", "feature.library.body":"Bring PDF and EPUB books together, then find them by cover, folder or recent reading. Books already on your device stay available offline.", "feature.library.alt":"Autumn Reader library with a book collection, folders, search and sorting", "feature.library.link":"Read about the library",
+    "feature.page.kicker":"Your reading page", "feature.page.title":"A page that feels right", "feature.page.body":"Adjust type, spacing and reading themes to suit the book and the moment. PDF original-page mode stays available when its layout matters.", "feature.page.alt":"Adaptable PDF arranged as a focused reading page", "feature.page.link":"Explore reading settings",
+    "feature.notes.kicker":"Notes and listening", "feature.notes.title":"Keep the lines that stay", "feature.notes.body":"Highlight a passage, add a note, listen with an installed voice, and return to the same place later.", "feature.notes.alt":"Text-to-speech controls and a passage highlighted on the reading page", "feature.notes.link":"Explore notes and read aloud",
+    "walkthrough.overline":"A short way in", "walkthrough.title":"From your device\nto your next chapter.", "walkthrough.lead":"Follow the first steps through the app. Your book files stay where you choose to keep them.", "walkthrough.stepsLabel":"Getting started", "walkthrough.note":"Screens show the app in use. Book availability depends on the format and device.",
+    "step.install.title":"Get the app", "step.install.body":"Choose the download for your device.", "step.library.title":"Bring in a book", "step.library.body":"Add a PDF or EPUB from your device.", "step.reading.title":"Settle into reading", "step.reading.body":"Shape the page, mark a line and continue later.",
+    "demo.install.title":"Choose your edition", "demo.install.caption":"Find Autumn Reader for Windows or check Android availability.", "demo.install.alt":"Autumn Reader library, ready for a book to be added", "demo.install.link":"See download options", "demo.library.title":"Your books, together", "demo.library.caption":"Import a PDF or EPUB and keep your collection in order.", "demo.library.alt":"Autumn Reader library with books, folders and reading controls", "demo.library.link":"How to add a book", "demo.reading.title":"Back to the page", "demo.reading.caption":"Adjust the page, save your place and return to your notes.", "demo.reading.alt":"An adaptable PDF displayed in Autumn Reader's reading view", "demo.reading.link":"Open the reader guide",
+    "plans.overline":"Plans", "plans.title":"Start simply.\nMake more room when you need it.", "plans.lead":"Read with the free plan, or add Autumn Pro for expanded cloud storage and reading tools.", "plans.note":"Prices, currency and applicable taxes may vary by store and location. Both Autumn Pro billing periods include the same benefits. Existing Lifetime purchases retain their Premium rights; Lifetime is no longer offered for new purchases.",
+    "plan.free.name":"Free", "plan.free.period":"Always free", "plan.pro.monthly":"Autumn Pro · monthly", "plan.pro.annual":"Autumn Pro · annual", "plan.month":"Billed monthly", "plan.year":"Billed annually · save about 27%", "plan.cloud":"Cloud storage", "plan.free.cloud":"500 MB", "plan.devices":"Active devices", "plan.offline":"Read offline", "plan.included":"Included", "plan.unlimited":"Unlimited", "plan.extras":"Premium themes and reading journal", "plan.get":"Get the app", "plan.choose":"Choose in the app",
+    "downloads.overline":"Take a book with you", "downloads.title":"Find your version of Autumn Reader.", "downloads.lead":"Choose a trusted store, or visit the release page for current installers and availability.", "downloads.windows.title":"Windows", "downloads.windows.body":"Find Autumn Reader in Microsoft Store", "downloads.android.title":"Android", "downloads.android.body":"Check Google Play availability", "downloads.releases":"View all releases on GitHub",
+    "privacy.overline":"Your library is personal", "privacy.body":"Keep books on your device, and choose which titles to sync across devices.", "privacy.link":"Read the privacy policy", "footer.aria":"Footer navigation", "footer.tagline":"A quiet place for your books.", "footer.documentation":"Documentation", "footer.terms":"Terms and conditions", "footer.privacy":"Privacy policy", "footer.contact":"Contact"
   },
-  "es": {
-    "meta.title": "Autumn Reader · Tus libros, tu espacio de lectura",
-    "meta.description": "Lee libros PDF y EPUB con progreso, favoritos, notas y lectura personalizable.",
-    "skip": "Saltar al contenido",
-    "brand.aria": "Autumn Reader, inicio",
-    "nav.aria": "Navegación principal",
-    "nav.downloads": "Descargas",
-    "nav.app": "La aplicación",
-    "nav.privacy": "Privacidad",
-    "hero.overline": "Una biblioteca que se siente tuya",
-    "hero.title": "Tus libros. Tus notas. Tu espacio de lectura.",
-    "hero.lead": "Importa libros PDF y EPUB, reúne tu progreso, favoritos y notas, y lee desde una biblioteca que se siente realmente tuya.",
-    "hero.choose": "Obtener la aplicación",
-    "hero.learn": "Ver qué puede hacer",
-    "hero.caption": "Historias para cada estación.",
-    "downloads.label": "Empieza a leer",
-    "downloads.title": "Obtén Autumn Reader",
-    "downloads.choose": "Obtén la versión creada para el dispositivo que estás usando.",
-    "downloads.available": "Disponible",
-    "downloads.soon": "Próximamente",
-    "downloads.microsoft.title": "Autumn Reader para PC",
-    "downloads.microsoft.body": "Descarga Autumn Reader de forma segura desde Microsoft Store para Windows.",
-    "downloads.microsoft.button": "Obtener desde Microsoft Store",
-    "downloads.play.title": "Autumn Reader para celular",
-    "downloads.play.body": "La versión para Android está en camino. Próximamente estará disponible en Google Play.",
-    "downloads.play.button": "Próximamente en Google Play",
-    "downloads.desktop.note": "¿Estás usando un celular? Visita esta página desde tu dispositivo móvil para ver la versión para celular.",
-    "features.label": "Creado alrededor de tu biblioteca",
-    "features.title": "Más que un lector. Un lugar para los libros que ya son tuyos.",
-    "features.intro": "Importa archivos PDF y EPUB, mantenlos organizados y vuelve al punto exacto donde dejaste de leer. Autumn Reader está pensado para acompañar la lectura sin ponerse en el medio.",
-    "features.formats.kicker": "PDF + EPUB",
-    "features.formats.title": "Tus libros, en una sola biblioteca",
-    "features.formats.body": "Añade varios libros PDF y EPUB desde tu dispositivo. Las portadas, lecturas recientes y favoritos te ayudan a encontrarlos rápidamente.",
-    "features.progress.kicker": "Progreso de lectura",
-    "features.progress.title": "Continúa donde lo dejaste",
-    "features.progress.body": "Autumn Reader guarda tu posición mientras lees para que, al volver a abrir un libro, regreses a tu última página o sección.",
-    "features.notes.kicker": "Notas",
-    "features.notes.title": "Mantén tus ideas junto al texto",
-    "features.notes.body": "Selecciona un fragmento, elige un color de marcador y escribe una nota. Después puedes abrir tus notas y volver directamente al pasaje.",
-    "features.reader.kicker": "Controles de lectura",
-    "features.reader.title": "Haz que la página sea cómoda para ti",
-    "features.reader.body": "Ajusta el tamaño del texto y la tipografía cuando el formato lo permite, y cambia entre tema claro y oscuro desde la configuración.",
-    "features.languages.kicker": "4 idiomas",
-    "features.languages.title": "Usa Autumn Reader en tu idioma",
-    "features.languages.body": "La interfaz de la aplicación está disponible en inglés, español, italiano y francés.",
-    "workflow.label": "Cómo funciona",
-    "workflow.title": "Del archivo a la lectura en pocos pasos.",
-    "workflow.add.title": "Añade tus libros",
-    "workflow.add.body": "Elige uno o varios archivos PDF o EPUB desde tu dispositivo.",
-    "workflow.organize.title": "Construye tu espacio",
-    "workflow.organize.body": "Tu biblioteca reúne portadas, favoritos y libros recientes en un mismo lugar.",
-    "workflow.read.title": "Lee y vuelve cuando quieras",
-    "workflow.read.body": "Tu progreso y tus notas quedan listos para la próxima vez que abras el libro.",
-    "footer.tagline": "Un lector de código abierto para tu propia colección de libros.",
-    "footer.privacy": "Política de privacidad",
-    "footer.source": "Código fuente",
-    "footer.contact": "Contacto"
+  es: {
+    "meta.title":"Autumn Reader · Tus libros, tu espacio de lectura", "meta.description":"Un lugar tranquilo para tus libros PDF y EPUB. Lee, toma notas y vuelve a donde lo dejaste.",
+    "skip":"Saltar al contenido", "brand.aria":"Autumn Reader, inicio", "nav.aria":"Navegación principal", "nav.documentation":"Documentación", "nav.plans":"Planes", "nav.downloads":"Descargas", "language.label":"Elegir idioma", "theme.dark":"Usar tema oscuro", "theme.light":"Usar tema claro",
+    "hero.overline":"Un poco más de espacio para leer", "hero.title":"Tus libros.\nA tu ritmo.", "hero.lead":"Un lector sereno para los libros PDF y EPUB que ya tienes. Reúne tu biblioteca, acomoda la página y vuelve a esa idea que marcaste.", "hero.download":"Ver descargas", "hero.features":"Conocer el lector", "hero.note":"Windows · Android", "hero.imageAlt":"Autumn Reader muestra un PDF adaptable como página editorial de lectura", "hero.caption":"Una página más serena, pensada para tu forma de leer.",
+    "features.aria":"Funciones de lectura", "features.overline":"Hecho para tu forma de leer", "features.title":"Los detalles que hacen tuyo el espacio de lectura.", "features.lead":"Ten tus libros cerca y deja que las herramientas esperen hasta que las necesites.",
+    "feature.library.kicker":"Tu biblioteca", "feature.library.title":"Una biblioteca propia", "feature.library.body":"Reúne libros PDF y EPUB, y encuéntralos por portada, carpeta o lectura reciente. Los libros guardados en tu dispositivo siguen disponibles sin conexión.", "feature.library.alt":"Biblioteca de Autumn Reader con libros, carpetas, búsqueda y ordenamiento", "feature.library.link":"Conocer la biblioteca",
+    "feature.page.kicker":"Tu página de lectura", "feature.page.title":"Una página a tu medida", "feature.page.body":"Ajusta tipografía, espacios y temas según el libro y el momento. El modo de página original sigue disponible para conservar el diseño de un PDF.", "feature.page.alt":"Un PDF adaptable dispuesto como una página de lectura despejada", "feature.page.link":"Ver los ajustes de lectura",
+    "feature.notes.kicker":"Notas y audio", "feature.notes.title":"Guarda las líneas que importan", "feature.notes.body":"Resalta un pasaje, añade una nota, escucha con una voz instalada y vuelve al mismo lugar después.", "feature.notes.alt":"Controles de lectura en voz alta y un pasaje resaltado en la página", "feature.notes.link":"Conocer las notas y la lectura en voz alta",
+    "walkthrough.overline":"Una forma sencilla de empezar", "walkthrough.title":"Desde tu dispositivo\nhasta el próximo capítulo.", "walkthrough.lead":"Recorre los primeros pasos en la app. Tus archivos permanecen donde tú decidas guardarlos.", "walkthrough.stepsLabel":"Primeros pasos", "walkthrough.note":"Las imágenes muestran la app en uso. La disponibilidad de libros depende del formato y el dispositivo.",
+    "step.install.title":"Descarga la app", "step.install.body":"Elige la versión para tu dispositivo.", "step.library.title":"Añade un libro", "step.library.body":"Importa un PDF o EPUB desde tu dispositivo.", "step.reading.title":"Empieza a leer", "step.reading.body":"Acomoda la página, marca una línea y vuelve después.",
+    "demo.install.title":"Elige tu versión", "demo.install.caption":"Busca Autumn Reader para Windows o consulta la disponibilidad en Android.", "demo.install.alt":"Biblioteca de Autumn Reader lista para añadir un libro", "demo.install.link":"Ver opciones de descarga", "demo.library.title":"Tus libros, juntos", "demo.library.caption":"Importa un PDF o EPUB y organiza tu colección.", "demo.library.alt":"Biblioteca de Autumn Reader con libros, carpetas y controles", "demo.library.link":"Cómo añadir un libro", "demo.reading.title":"Vuelve a la página", "demo.reading.caption":"Ajusta la página, guarda tu progreso y regresa a tus notas.", "demo.reading.alt":"Un PDF adaptable abierto en la vista de lectura de Autumn Reader", "demo.reading.link":"Abrir la guía del lector",
+    "plans.overline":"Planes", "plans.title":"Empieza a tu manera.\nAmplía tu espacio cuando quieras.", "plans.lead":"Lee con el plan gratuito o elige Autumn Pro para ampliar el almacenamiento en la nube y las herramientas de lectura.", "plans.note":"Los precios, la moneda y los impuestos aplicables pueden variar según la tienda y la región. Ambos períodos de Autumn Pro incluyen los mismos beneficios. Las compras Lifetime anteriores conservan sus beneficios Premium; ya no se ofrece Lifetime para nuevas compras.",
+    "plan.free.name":"Gratis", "plan.free.period":"Siempre gratis", "plan.pro.monthly":"Autumn Pro · mensual", "plan.pro.annual":"Autumn Pro · anual", "plan.month":"Cobro mensual", "plan.year":"Cobro anual · ahorra cerca del 27 %", "plan.cloud":"Almacenamiento en la nube", "plan.free.cloud":"500 MB", "plan.devices":"Dispositivos activos", "plan.offline":"Lectura sin conexión", "plan.included":"Incluido", "plan.unlimited":"Sin límite", "plan.extras":"Temas Premium y diario de lectura", "plan.get":"Descargar la app", "plan.choose":"Elegir en la app",
+    "downloads.overline":"Lleva un libro contigo", "downloads.title":"Encuentra tu versión de Autumn Reader.", "downloads.lead":"Elige una tienda oficial o consulta en la página de versiones los instaladores y la disponibilidad actuales.", "downloads.windows.title":"Windows", "downloads.windows.body":"Busca Autumn Reader en Microsoft Store", "downloads.android.title":"Android", "downloads.android.body":"Consultar disponibilidad en Google Play", "downloads.releases":"Ver todas las versiones en GitHub",
+    "privacy.overline":"Tu biblioteca es personal", "privacy.body":"Guarda libros en tu dispositivo y elige cuáles sincronizar entre dispositivos.", "privacy.link":"Leer la política de privacidad", "footer.aria":"Navegación del pie de página", "footer.tagline":"Un lugar tranquilo para tus libros.", "footer.documentation":"Documentación", "footer.terms":"Términos y condiciones", "footer.privacy":"Política de privacidad", "footer.contact":"Contacto"
+  },
+  it: {
+    "meta.title":"Autumn Reader · I tuoi libri, il tuo spazio di lettura", "meta.description":"Uno spazio tranquillo per i tuoi libri PDF ed EPUB. Leggi, prendi appunti e riprendi da dove eri rimasto.",
+    "skip":"Vai al contenuto", "brand.aria":"Autumn Reader, home", "nav.aria":"Navigazione principale", "nav.documentation":"Documentazione", "nav.plans":"Piani", "nav.downloads":"Download", "language.label":"Scegli la lingua", "theme.dark":"Usa il tema scuro", "theme.light":"Usa il tema chiaro",
+    "hero.overline":"Un po’ più di spazio per leggere", "hero.title":"I tuoi libri.\nAl tuo ritmo.", "hero.lead":"Un lettore tranquillo per i libri PDF ed EPUB che hai già. Tieni vicina la tua biblioteca, rendi confortevole la pagina e ritrova le idee che hai segnato.", "hero.download":"Vedi i download", "hero.features":"Scopri il lettore", "hero.note":"Windows · Android", "hero.imageAlt":"Autumn Reader mostra un PDF adattabile come pagina editoriale di lettura", "hero.caption":"Una pagina più tranquilla, pensata per il tuo modo di leggere.",
+    "features.aria":"Funzioni di lettura", "features.overline":"Pensato per il tuo modo di leggere", "features.title":"I dettagli che rendono tuo lo spazio di lettura.", "features.lead":"Tieni vicini i tuoi libri e lascia che gli strumenti aspettino finché non ti servono.",
+    "feature.library.kicker":"La tua biblioteca", "feature.library.title":"Una biblioteca tutta tua", "feature.library.body":"Riunisci libri PDF ed EPUB e ritrovali per copertina, cartella o lettura recente. I libri salvati sul dispositivo restano disponibili offline.", "feature.library.alt":"Biblioteca di Autumn Reader con libri, cartelle, ricerca e ordinamento", "feature.library.link":"Scopri la biblioteca",
+    "feature.page.kicker":"La tua pagina di lettura", "feature.page.title":"Una pagina su misura", "feature.page.body":"Regola caratteri, spaziatura e temi in base al libro e al momento. La modalità PDF originale resta disponibile quando vuoi conservarne l’impaginazione.", "feature.page.alt":"Un PDF adattabile disposto come una pagina di lettura essenziale", "feature.page.link":"Scopri le impostazioni di lettura",
+    "feature.notes.kicker":"Note e ascolto", "feature.notes.title":"Conserva le righe che restano", "feature.notes.body":"Evidenzia un passaggio, aggiungi una nota, ascolta con una voce installata e ritrova lo stesso punto più tardi.", "feature.notes.alt":"Controlli di lettura ad alta voce e un passaggio evidenziato nella pagina", "feature.notes.link":"Scopri note e lettura ad alta voce",
+    "walkthrough.overline":"Un modo semplice per iniziare", "walkthrough.title":"Dal tuo dispositivo\nal prossimo capitolo.", "walkthrough.lead":"Segui i primi passaggi nell’app. I file dei libri restano dove scegli di conservarli.", "walkthrough.stepsLabel":"Primi passi", "walkthrough.note":"Le schermate mostrano l’app in uso. La disponibilità dei libri dipende dal formato e dal dispositivo.",
+    "step.install.title":"Scarica l’app", "step.install.body":"Scegli la versione per il tuo dispositivo.", "step.library.title":"Aggiungi un libro", "step.library.body":"Importa un PDF o EPUB dal dispositivo.", "step.reading.title":"Inizia a leggere", "step.reading.body":"Regola la pagina, segna una riga e torna più tardi.",
+    "demo.install.title":"Scegli la tua versione", "demo.install.caption":"Cerca Autumn Reader per Windows o verifica la disponibilità su Android.", "demo.install.alt":"La biblioteca di Autumn Reader pronta per aggiungere un libro", "demo.install.link":"Vedi le opzioni di download", "demo.library.title":"I tuoi libri, insieme", "demo.library.caption":"Importa un PDF o EPUB e organizza la tua raccolta.", "demo.library.alt":"Biblioteca di Autumn Reader con libri, cartelle e controlli di lettura", "demo.library.link":"Come aggiungere un libro", "demo.reading.title":"Torna alla pagina", "demo.reading.caption":"Regola la pagina, salva il tuo punto e ritrova le note.", "demo.reading.alt":"Un PDF adattabile nella vista di lettura di Autumn Reader", "demo.reading.link":"Apri la guida alla lettura",
+    "plans.overline":"Piani", "plans.title":"Inizia con semplicità.\nAggiungi spazio quando ti serve.", "plans.lead":"Leggi con il piano gratuito oppure scegli Autumn Pro per ampliare lo spazio cloud e gli strumenti di lettura.", "plans.note":"Prezzi, valuta e imposte possono variare in base al negozio e alla località. Entrambi i periodi di Autumn Pro includono gli stessi vantaggi. Gli acquisti Lifetime esistenti mantengono i diritti Premium; Lifetime non è più disponibile per i nuovi acquisti.",
+    "plan.free.name":"Gratis", "plan.free.period":"Sempre gratuito", "plan.pro.monthly":"Autumn Pro · mensile", "plan.pro.annual":"Autumn Pro · annuale", "plan.month":"Addebito mensile", "plan.year":"Addebito annuale · risparmi circa il 27%", "plan.cloud":"Spazio cloud", "plan.free.cloud":"500 MB", "plan.devices":"Dispositivi attivi", "plan.offline":"Lettura offline", "plan.included":"Incluso", "plan.unlimited":"Illimitati", "plan.extras":"Temi Premium e diario di lettura", "plan.get":"Scarica l’app", "plan.choose":"Scegli nell’app",
+    "downloads.overline":"Porta un libro con te", "downloads.title":"Trova la tua versione di Autumn Reader.", "downloads.lead":"Scegli uno store ufficiale o visita le versioni per conoscere gli installer e la disponibilità attuali.", "downloads.windows.title":"Windows", "downloads.windows.body":"Cerca Autumn Reader in Microsoft Store", "downloads.android.title":"Android", "downloads.android.body":"Verifica la disponibilità su Google Play", "downloads.releases":"Vedi tutte le versioni su GitHub",
+    "privacy.overline":"La tua biblioteca è personale", "privacy.body":"Conserva i libri sul dispositivo e scegli quali titoli sincronizzare tra i dispositivi.", "privacy.link":"Leggi l’informativa sulla privacy", "footer.aria":"Navigazione a piè di pagina", "footer.tagline":"Uno spazio tranquillo per i tuoi libri.", "footer.documentation":"Documentazione", "footer.terms":"Termini e condizioni", "footer.privacy":"Informativa sulla privacy", "footer.contact":"Contatti"
+  },
+  fr: {
+    "meta.title":"Autumn Reader · Vos livres, votre espace de lecture", "meta.description":"Un espace paisible pour vos livres PDF et EPUB. Lisez, prenez des notes et reprenez là où vous en étiez.",
+    "skip":"Aller au contenu", "brand.aria":"Autumn Reader, accueil", "nav.aria":"Navigation principale", "nav.documentation":"Documentation", "nav.plans":"Offres", "nav.downloads":"Téléchargements", "language.label":"Choisir la langue", "theme.dark":"Utiliser le thème sombre", "theme.light":"Utiliser le thème clair",
+    "hero.overline":"Un peu plus de place pour lire", "hero.title":"Vos livres.\nÀ votre rythme.", "hero.lead":"Un lecteur paisible pour les livres PDF et EPUB que vous avez déjà. Gardez votre bibliothèque à portée de main, ajustez la page et retrouvez les passages annotés.", "hero.download":"Voir les téléchargements", "hero.features":"Découvrir le lecteur", "hero.note":"Windows · Android", "hero.imageAlt":"Autumn Reader affiche un PDF adaptable sur une page de lecture éditoriale", "hero.caption":"Une page plus sereine, adaptée à votre façon de lire.",
+    "features.aria":"Fonctions de lecture", "features.overline":"Conçu pour votre façon de lire", "features.title":"Les détails qui font de cet espace le vôtre.", "features.lead":"Gardez vos livres près de vous. Les outils restent discrets jusqu’à ce que vous en ayez besoin.",
+    "feature.library.kicker":"Votre bibliothèque", "feature.library.title":"Une bibliothèque à vous", "feature.library.body":"Rassemblez vos livres PDF et EPUB, puis retrouvez-les par couverture, dossier ou lecture récente. Les livres stockés sur votre appareil restent accessibles hors ligne.", "feature.library.alt":"Bibliothèque Autumn Reader avec livres, dossiers, recherche et tri", "feature.library.link":"Découvrir la bibliothèque",
+    "feature.page.kicker":"Votre page de lecture", "feature.page.title":"Une page qui vous ressemble", "feature.page.body":"Ajustez la typographie, l’espacement et les thèmes selon le livre et le moment. Le mode PDF original reste disponible pour préserver la mise en page.", "feature.page.alt":"PDF adaptable présenté sur une page de lecture épurée", "feature.page.link":"Découvrir les réglages de lecture",
+    "feature.notes.kicker":"Notes et écoute", "feature.notes.title":"Gardez les lignes qui comptent", "feature.notes.body":"Surlignez un passage, ajoutez une note, écoutez avec une voix installée et retrouvez le même endroit plus tard.", "feature.notes.alt":"Commandes de lecture audio et passage surligné dans la page", "feature.notes.link":"Découvrir les notes et la lecture audio",
+    "walkthrough.overline":"Pour bien commencer", "walkthrough.title":"De votre appareil\nà votre prochain chapitre.", "walkthrough.lead":"Suivez les premières étapes dans l’application. Vos fichiers restent là où vous choisissez de les conserver.", "walkthrough.stepsLabel":"Premiers pas", "walkthrough.note":"Les captures montrent l’application en cours d’utilisation. La disponibilité des livres dépend du format et de l’appareil.",
+    "step.install.title":"Téléchargez l’application", "step.install.body":"Choisissez la version adaptée à votre appareil.", "step.library.title":"Ajoutez un livre", "step.library.body":"Importez un PDF ou EPUB depuis votre appareil.", "step.reading.title":"Installez-vous pour lire", "step.reading.body":"Ajustez la page, marquez un passage et revenez plus tard.",
+    "demo.install.title":"Choisissez votre version", "demo.install.caption":"Trouvez Autumn Reader pour Windows ou vérifiez la disponibilité sur Android.", "demo.install.alt":"Bibliothèque Autumn Reader prête à recevoir un livre", "demo.install.link":"Voir les options de téléchargement", "demo.library.title":"Vos livres réunis", "demo.library.caption":"Importez un PDF ou EPUB et organisez votre collection.", "demo.library.alt":"Bibliothèque Autumn Reader avec livres, dossiers et commandes de lecture", "demo.library.link":"Comment ajouter un livre", "demo.reading.title":"Reprenez votre page", "demo.reading.caption":"Ajustez la page, enregistrez votre progression et retrouvez vos notes.", "demo.reading.alt":"Un PDF adaptable affiché dans la vue de lecture Autumn Reader", "demo.reading.link":"Ouvrir le guide de lecture",
+    "plans.overline":"Offres", "plans.title":"Commencez simplement.\nAjoutez de l’espace au besoin.", "plans.lead":"Lisez avec l’offre gratuite ou choisissez Autumn Pro pour plus d’espace cloud et d’outils de lecture.", "plans.note":"Les prix, la devise et les taxes applicables peuvent varier selon le magasin et la région. Les deux périodes d’Autumn Pro offrent les mêmes avantages. Les achats Lifetime existants conservent leurs droits Premium ; Lifetime n’est plus proposé aux nouveaux achats.",
+    "plan.free.name":"Gratuit", "plan.free.period":"Toujours gratuit", "plan.pro.monthly":"Autumn Pro · mensuel", "plan.pro.annual":"Autumn Pro · annuel", "plan.month":"Facturé par mois", "plan.year":"Facturé par an · environ 27 % d’économie", "plan.cloud":"Stockage cloud", "plan.free.cloud":"500 Mo", "plan.devices":"Appareils actifs", "plan.offline":"Lecture hors ligne", "plan.included":"Inclus", "plan.unlimited":"Illimités", "plan.extras":"Thèmes Premium et journal de lecture", "plan.get":"Télécharger l’application", "plan.choose":"Choisir dans l’application",
+    "downloads.overline":"Emportez vos livres", "downloads.title":"Trouvez votre version d’Autumn Reader.", "downloads.lead":"Choisissez une boutique officielle ou consultez les versions pour connaître les installateurs et la disponibilité.", "downloads.windows.title":"Windows", "downloads.windows.body":"Trouver Autumn Reader sur Microsoft Store", "downloads.android.title":"Android", "downloads.android.body":"Vérifier la disponibilité sur Google Play", "downloads.releases":"Voir toutes les versions sur GitHub",
+    "privacy.overline":"Votre bibliothèque vous appartient", "privacy.body":"Gardez vos livres sur votre appareil et choisissez ceux à synchroniser entre vos appareils.", "privacy.link":"Lire la politique de confidentialité", "footer.aria":"Navigation de pied de page", "footer.tagline":"Un espace paisible pour vos livres.", "footer.documentation":"Documentation", "footer.terms":"Conditions d’utilisation", "footer.privacy":"Confidentialité", "footer.contact":"Contact"
   }
 };
+
+const demoMedia = {
+  install: { image:"./assets/screenshots/library-dark.png", alt:"demo.install.alt", title:"demo.install.title", caption:"demo.install.caption", link:"demo.install.link", href:"#descargas" },
+  library: { image:"./assets/screenshots/library-dark.png", alt:"demo.library.alt", title:"demo.library.title", caption:"demo.library.caption", link:"demo.library.link", href:"./docs/#library" },
+  reading: { image:"./assets/screenshots/pdf-adaptable.png", alt:"demo.reading.alt", title:"demo.reading.title", caption:"demo.reading.caption", link:"demo.reading.link", href:"./docs/#reader" }
+};
+
 window.autumnI18n = {
   lang: "en",
-  t(key) { return translations[this.lang]?.[key] ?? key; },
+  t(key) { return translations[this.lang]?.[key] ?? translations.en[key] ?? key; },
   apply(lang) {
     if (!translations[lang]) lang = "en";
-    this.lang = lang; localStorage.setItem("autumn-reader-language", lang); document.documentElement.lang = lang;
-    document.querySelectorAll("[data-i18n]").forEach(el => { const value=this.t(el.dataset.i18n); if(value!==el.dataset.i18n) el.textContent=value; });
-    document.querySelectorAll("[data-i18n-aria-label]").forEach(el => el.setAttribute("aria-label",this.t(el.dataset.i18nAriaLabel)));
-    const meta=document.querySelector('[data-i18n-content="meta.description"]'); if(meta) meta.content=this.t("meta.description");
-    document.title=this.t("meta.title");
-    document.querySelectorAll("[data-lang]").forEach(btn=>btn.setAttribute("aria-pressed",String(btn.dataset.lang===lang)));
-    document.dispatchEvent(new CustomEvent("autumn-language-change",{detail:{lang}}));
+    this.lang = lang;
+    localStorage.setItem("autumn-site-language", lang);
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = this.t(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach(el => el.setAttribute("aria-label", this.t(el.dataset.i18nAriaLabel)));
+    document.querySelectorAll("[data-i18n-alt]").forEach(el => el.setAttribute("alt", this.t(el.dataset.i18nAlt)));
+    const meta = document.querySelector('[data-i18n-content="meta.description"]');
+    if (meta) meta.content = this.t("meta.description");
+    document.title = this.t("meta.title");
+    document.querySelectorAll("[data-lang]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.lang === lang)));
+    const active = document.querySelector("[data-demo-step].is-active")?.dataset.demoStep || "install";
+    this.updateDemo(active);
+    document.dispatchEvent(new CustomEvent("autumn-language-change", { detail: { lang } }));
+  },
+  updateDemo(step) {
+    const media = demoMedia[step];
+    const image = document.querySelector("[data-demo-image]");
+    const title = document.querySelector("[data-demo-title]");
+    const caption = document.querySelector("[data-demo-caption]");
+    const link = document.querySelector("[data-demo-link]");
+    const panel = document.querySelector("[data-demo-step].is-active");
+    if (!media || !image || !title || !caption || !link) return;
+    image.src = media.image;
+    image.alt = this.t(media.alt);
+    title.textContent = this.t(media.title);
+    caption.textContent = this.t(media.caption);
+    link.textContent = this.t(media.link);
+    link.href = media.href;
+    document.querySelector("#demo-panel")?.setAttribute("aria-labelledby", panel?.id || "step-install");
   }
 };
-document.addEventListener("DOMContentLoaded",()=>{ document.querySelectorAll("[data-lang]").forEach(btn=>btn.addEventListener("click",()=>window.autumnI18n.apply(btn.dataset.lang))); window.autumnI18n.apply(localStorage.getItem("autumn-reader-language") || "en"); });
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("[data-lang]").forEach(button => button.addEventListener("click", () => window.autumnI18n.apply(button.dataset.lang)));
+  const saved = localStorage.getItem("autumn-site-language");
+  const browser = navigator.language.slice(0, 2);
+  window.autumnI18n.apply(saved || (translations[browser] ? browser : "en"));
+});

@@ -7,9 +7,13 @@
   function setTheme(theme) {
     const dark = theme === "dark";
     root.dataset.theme = theme;
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.content = getComputedStyle(root).getPropertyValue("--paper-bright").trim();
     if (themeButton) {
       themeButton.setAttribute("aria-pressed", String(dark));
-      themeButton.setAttribute("aria-label", dark ? "Use light theme" : "Use dark theme");
+      const labelKey = dark ? "theme.light" : "theme.dark";
+      themeButton.dataset.i18nAriaLabel = labelKey;
+      themeButton.setAttribute("aria-label", window.autumnI18n?.t(labelKey) ?? (dark ? "Use light theme" : "Use dark theme"));
     }
   }
 
@@ -18,6 +22,31 @@
     const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
     localStorage.setItem("autumn-theme", nextTheme);
     setTheme(nextTheme);
+  });
+  document.addEventListener("autumn-language-change", () => setTheme(root.dataset.theme || storedTheme || preferredTheme));
+
+  const demoSteps = Array.from(document.querySelectorAll("[data-demo-step]"));
+  function activateDemo(step, focus = false) {
+    const button = demoSteps.find(item => item.dataset.demoStep === step);
+    if (!button) return;
+    demoSteps.forEach(item => {
+      const active = item === button;
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-selected", String(active));
+      item.tabIndex = active ? 0 : -1;
+    });
+    window.autumnI18n?.updateDemo(step);
+    if (focus) button.focus();
+  }
+  demoSteps.forEach((button, index) => {
+    button.addEventListener("click", () => activateDemo(button.dataset.demoStep));
+    button.addEventListener("keydown", event => {
+      if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(event.key)) return;
+      event.preventDefault();
+      const direction = ["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : -1;
+      const next = demoSteps[(index + direction + demoSteps.length) % demoSteps.length];
+      activateDemo(next.dataset.demoStep, true);
+    });
   });
 
   const articles = [
@@ -104,10 +133,10 @@
     ]],
     ["ACCOUNT", "plans", "Plans and limits", "Compare the current capabilities of each tier.", [
       ["Free", "Free includes 500 MB of cloud storage, two active devices, sync, offline reading, and local text to speech."],
-      ["Autumn Pro monthly", "Autumn Pro costs US$5.99 per month and includes 10 GB of cloud storage, unlimited devices, and 20,000 DeepL characters per UTC month. Local text to speech is available on every plan."],
-      ["Autumn Pro Lifetime", "Autumn Pro Lifetime costs US$119.99 once and unlocks the same features. Lifetime does not make third-party cloud services unlimited; the same monthly service quotas apply."],
+      ["Autumn Pro monthly", "Autumn Pro costs US$3.99 per month, renews automatically, and includes 10 GB of cloud storage, unlimited devices, and 20,000 DeepL characters per UTC month."],
+      ["Autumn Pro annual", "Autumn Pro costs US$34.99 per year, renews automatically, and includes the same benefits as monthly billing. That is about 27% less than twelve monthly payments. Existing Lifetime purchases retain their Premium rights; Lifetime is no longer sold."],
       ["DeepL", "Translation includes 2,000 characters per UTC month on Free and 20,000 on Autumn Pro. Shared global, provider, lifetime, and zero-paid-budget safeguards can pause new requests before an individual quota is exhausted."],
-      ["Billing", "Monthly subscriptions and one-time Lifetime purchases are managed through Lemon Squeezy. Confirm availability on the in-app plan screen before purchasing."],
+      ["Billing", "Android purchases use Google Play Billing. Windows checkout availability is shown in the app. Existing Lemon Squeezy subscriptions continue under their current terms; new Lifetime purchases are unavailable."],
       ["Downgrading", "A lower quota does not automatically delete existing files. If your account exceeds the new limit, new uploads may be paused until you free enough space."]
     ]],
     ["HELP", "troubleshooting", "Troubleshooting", "Try these quick checks for common problems.", [

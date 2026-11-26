@@ -2,242 +2,126 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#3b211f">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fbf3e4">
   <meta name="google-site-verification" content="bMVblw3qWXpeBr09_p-U8lsUp-gSlDzpxYfw-4q9Y2s">
-  <meta name="description" content="Read PDF and EPUB books with adaptable pages, notes, reading statistics, cloud sync, and local or cloud text-to-speech on Windows and Android.">
+  <meta name="description" data-i18n-content="meta.description" content="A calm home for your PDF and EPUB books. Read, take notes and pick up where you left off.">
   <title>Autumn Reader · Your books, your reading space</title>
   <link rel="canonical" href="https://autumnreader.lat/">
   <link rel="icon" type="image/png" href="./autumn-leaf.png">
   <link rel="stylesheet" href="./site.css">
   <script src="./site.js" defer></script>
+  <script src="./i18n.js" defer></script>
 </head>
-<body>
-  <a class="skip-link" href="#main-content">Skip to content</a>
-  <header class="top">
-    <a class="logo" href="./" aria-label="Autumn Reader, home">
+<body class="landing-v2">
+  <a class="skip-link" href="#main-content" data-i18n="skip">Skip to content</a>
+  <header class="top landing-header">
+    <a class="logo" href="./" data-i18n-aria-label="brand.aria">
       <img src="./autumn-leaf.png" alt="">
       <span>Autumn Reader</span>
     </a>
-    <nav aria-label="Main navigation">
-      <a href="#novedades">What's new</a>
-      <a href="#funciones">Features</a>
-      <a href="#planes">Plans</a>
-      <a href="./docs/">Documentation</a>
-      <a href="#descargas">Downloads</a>
-      <a href="./privacidad.html">Privacy</a>
-      <a href="./terms/">Terms</a>
-      <a class="github-link" href="https://github.com/fserlik/autumn-reader">GitHub</a>
+    <nav aria-label="Main navigation" data-i18n-aria-label="nav.aria">
+      <a href="./docs/" data-i18n="nav.documentation">Documentation</a>
+      <a href="#planes" data-i18n="nav.plans">Plans</a>
+      <a href="#descargas" data-i18n="nav.downloads">Downloads</a>
+      <a class="github-link" href="https://github.com/fserlik/autumn-reader" target="_blank" rel="noreferrer">GitHub</a>
     </nav>
-    <button class="theme-toggle" type="button" aria-label="Use dark theme" aria-pressed="false"><span aria-hidden="true">◐</span></button>
+    <div class="landing-tools">
+      <div class="language-switcher" role="group" aria-label="Language" data-i18n-aria-label="language.label">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button><span aria-hidden="true">/</span>
+        <button type="button" data-lang="es" aria-pressed="false">ES</button><span aria-hidden="true">/</span>
+        <button type="button" data-lang="it" aria-pressed="false">IT</button><span aria-hidden="true">/</span>
+        <button type="button" data-lang="fr" aria-pressed="false">FR</button>
+      </div>
+      <button class="theme-toggle" type="button" aria-label="Use dark theme" data-i18n-aria-label="theme.dark" aria-pressed="false"><span aria-hidden="true">◐</span></button>
+    </div>
   </header>
 
   <main id="main-content">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">YOUR BOOKS, IN YOUR OWN RHYTHM</p>
-        <h1 id="hero-title">A place for every <em>story.</em></h1>
-        <p class="lead">Bring your PDF and EPUB books, notes, voices, and reading history together. Shape the page, listen your way, and always return to the passage that matters.</p>
-        <div class="actions">
-          <a class="primary" href="#descargas">Start reading</a>
-          <a class="secondary" href="./docs/">Explore the documentation</a>
+    <section class="landing-hero" aria-labelledby="hero-title">
+      <div class="landing-hero-copy">
+        <p class="eyebrow" data-i18n="hero.overline">A little more room for reading</p>
+        <h1 id="hero-title" data-i18n="hero.title">Your books.
+Your own rhythm.</h1>
+        <p class="landing-lead" data-i18n="hero.lead">A calm reader for the PDF and EPUB books you already have. Keep your library close, make the page comfortable, and come back to the thought you marked.</p>
+        <div class="landing-actions">
+          <a class="primary" href="#descargas" data-i18n="hero.download">Find your download</a>
+          <a class="secondary" href="#funciones" data-i18n="hero.features">Explore the reader</a>
         </div>
-        <div class="hero-note" aria-label="Supported features">
-          <span>PDF and EPUB</span>
-          <span>Windows and Android</span>
-          <span>Local voices, with optional Piper and Kokoro models</span>
-        </div>
+        <p class="hero-format-note"><span>EPUB</span><span>PDF</span><span data-i18n="hero.note">Windows · Android</span></p>
       </div>
-      <div class="hero-visual" aria-label="Two illustrated book covers from the Autumn Reader collection" role="img">
-        <div class="book book-one"><small>AUTUMN COLLECTION</small><strong>Between<br>the pages</strong><span>Vol. I · 2026</span></div>
-        <div class="book book-two"><small>THE READER'S EDITION</small><strong>Quiet<br>chapters</strong><span>Literary classics</span></div>
-        <span class="leaf-mark" aria-hidden="true"></span>
-        <p>Your library. Your space.</p>
-      </div>
+      <figure class="landing-reader-preview">
+        <img src="./assets/screenshots/pdf-adaptable.png" width="1200" height="800" fetchpriority="high" alt="Autumn Reader displaying an adaptable PDF as an editorial reading page" data-i18n-alt="hero.imageAlt">
+        <figcaption data-i18n="hero.caption">A quieter page, shaped around the way you read.</figcaption>
+      </figure>
+      <span class="landing-leaf-mark" aria-hidden="true"></span>
     </section>
 
-    <section class="edition" id="novedades" aria-labelledby="edition-title">
-      <header class="edition-heading">
-        <div>
-          <p class="eyebrow">THE LATEST EDITION</p>
-          <h2 id="edition-title">Your reading stays <em>in your hands.</em></h2>
-        </div>
-        <p>Version 0.5.0 keeps downloaded books available without a network, gives you direct control over page turns on mobile, and adds focused ways to find and manage books on every screen.</p>
+    <section class="features-editorial" id="funciones" aria-labelledby="features-title">
+      <header class="features-intro"><p class="eyebrow" data-i18n="features.overline">Made for the way you read</p><h2 id="features-title" data-i18n="features.title">The things that make a reading space yours.</h2><p data-i18n="features.lead">Keep your books close. Let the tools stay quiet until you need them.</p></header>
+      <article class="feature-story">
+        <figure><img src="./assets/screenshots/library-dark.png" width="1200" height="800" loading="lazy" alt="Autumn Reader library with a book collection, folders, search and sorting" data-i18n-alt="feature.library.alt"></figure>
+        <div><p class="feature-kicker" data-i18n="feature.library.kicker">Your library</p><h3 data-i18n="feature.library.title">A library of your own</h3><p data-i18n="feature.library.body">Bring PDF and EPUB books together, then find them by cover, folder or recent reading. Books already on your device stay available offline.</p><a href="./docs/#library" class="secondary" data-i18n="feature.library.link">Read about the library</a></div>
+      </article>
+      <article class="feature-story feature-story-reverse">
+        <figure><img src="./assets/screenshots/pdf-adaptable.png" width="1200" height="800" loading="lazy" alt="Adaptable PDF arranged as a focused reading page" data-i18n-alt="feature.page.alt"></figure>
+        <div><p class="feature-kicker" data-i18n="feature.page.kicker">Your reading page</p><h3 data-i18n="feature.page.title">A page that feels right</h3><p data-i18n="feature.page.body">Adjust type, spacing and reading themes to suit the book and the moment. PDF original-page mode stays available when its layout matters.</p><a href="./docs/#appearance" class="secondary" data-i18n="feature.page.link">Explore reading settings</a></div>
+      </article>
+      <article class="feature-story">
+        <figure><img src="./assets/screenshots/tts-reading-highlight.png" width="1200" height="800" loading="lazy" alt="Text-to-speech controls and a passage highlighted on the reading page" data-i18n-alt="feature.notes.alt"></figure>
+        <div><p class="feature-kicker" data-i18n="feature.notes.kicker">Notes and listening</p><h3 data-i18n="feature.notes.title">Keep the lines that stay</h3><p data-i18n="feature.notes.body">Highlight a passage, add a note, listen with an installed voice, and return to the same place later.</p><a href="./docs/#notes" class="secondary" data-i18n="feature.notes.link">Explore notes and read aloud</a></div>
+      </article>
+    </section>
+
+    <section class="walkthrough" aria-labelledby="walkthrough-title">
+      <header class="walkthrough-heading">
+        <div><p class="eyebrow" data-i18n="walkthrough.overline">A short way in</p><h2 id="walkthrough-title" data-i18n="walkthrough.title">From your device<br>to your next chapter.</h2></div>
+        <p data-i18n="walkthrough.lead">Follow the first steps through the app. Your book files stay where you choose to keep them.</p>
       </header>
-
-      <div class="edition-notes" aria-label="Autumn Reader 0.5.0 highlights">
-        <p><strong>Read from your device</strong><span>Open books already stored on your device without waiting for an internet connection. Progress and annotations stay saved locally.</span></p>
-        <p><strong>Turn each page by hand</strong><span>On mobile, drag the sheet with your finger. Release to finish one page or return it to its place.</span></p>
-        <p><strong>Find a page at a glance</strong><span>Scan a book's page overview and open the page you need. The contents panel marks your current chapter.</span></p>
-        <p><strong>Make the desktop yours</strong><span>Use and customize keyboard shortcuts for common reading actions on PC.</span></p>
+      <div class="demo-layout">
+        <div class="demo-steps" role="tablist" aria-label="Getting started" data-i18n-aria-label="walkthrough.stepsLabel">
+          <button class="demo-step is-active" type="button" role="tab" id="step-install" aria-selected="true" aria-controls="demo-panel" data-demo-step="install">
+            <span class="step-index">01</span><span><strong data-i18n="step.install.title">Get the app</strong><small data-i18n="step.install.body">Choose the download for your device.</small></span>
+          </button>
+          <button class="demo-step" type="button" role="tab" id="step-library" aria-selected="false" aria-controls="demo-panel" data-demo-step="library" tabindex="-1">
+            <span class="step-index">02</span><span><strong data-i18n="step.library.title">Bring in a book</strong><small data-i18n="step.library.body">Add a PDF or EPUB from your device.</small></span>
+          </button>
+          <button class="demo-step" type="button" role="tab" id="step-reading" aria-selected="false" aria-controls="demo-panel" data-demo-step="reading" tabindex="-1">
+            <span class="step-index">03</span><span><strong data-i18n="step.reading.title">Settle into reading</strong><small data-i18n="step.reading.body">Shape the page, mark a line and continue later.</small></span>
+          </button>
+        </div>
+        <div class="demo-panel" id="demo-panel" role="tabpanel" aria-labelledby="step-install" tabindex="0" aria-live="polite">
+          <figure class="demo-frame">
+            <img src="./assets/screenshots/library-dark.png" width="1200" height="800" loading="lazy" alt="The Autumn Reader library with a collection of books" data-demo-image>
+            <figcaption><span class="demo-caption-title" data-demo-title></span><span data-demo-caption></span><a class="demo-action" data-demo-link href="#descargas"></a></figcaption>
+          </figure>
+        </div>
       </div>
-
-      <article class="release-story">
-        <div class="story-copy">
-          <span class="folio">01 / OFFLINE VOICES</span>
-          <h3>A voice library that belongs to your device.</h3>
-          <p>Choose a system voice or import compatible Piper and Kokoro models. The library lists only voices that are installed and ready to use—there is no online voice shop and no automatic model download.</p>
-          <ul>
-            <li>Import sherpa-onnx packages and individual Kokoro voice files.</li>
-            <li>Share one compatible Kokoro base model across several voices.</li>
-            <li>Preview, set a default, inspect storage, or remove imported voices.</li>
-          </ul>
-          <a class="secondary" href="./docs/#voice-library">Open the voice guide</a>
-        </div>
-        <figure class="screen-print">
-          <img src="./assets/screenshots/offline-voice-library.png" alt="Autumn Reader TTS settings showing only installed system voices and the import voice action" width="1200" height="800" loading="lazy">
-          <figcaption>Installed voices stay together in Settings → Text to speech.</figcaption>
-        </figure>
-      </article>
-
-      <article class="release-story release-story-reverse">
-        <div class="story-copy">
-          <span class="folio">02 / FOLLOW THE TEXT</span>
-          <h3>Pause the voice. Keep the line.</h3>
-          <p>Read aloud begins at the visible part of an EPUB or adaptable PDF. The current word or passage is marked on the page and remains marked while paused, so resuming never means searching for your place.</p>
-          <ul>
-            <li>Play, pause, stop, and move between coherent fragments.</li>
-            <li>Remember speed, pitch, and an optional installed voice per book.</li>
-            <li>Prepare the next local fragment without blocking the reader.</li>
-          </ul>
-          <a class="secondary" href="./docs/#voice">Learn about read aloud</a>
-        </div>
-        <figure class="screen-print screen-print-dark">
-          <img src="./assets/screenshots/tts-reading-highlight.png" alt="Dark Autumn Reader book view with the current narrated word highlighted and compact playback controls in the sidebar" width="1200" height="800" loading="lazy">
-          <figcaption>The narration marker stays visible when playback is paused.</figcaption>
-        </figure>
-      </article>
-
-      <article class="release-story">
-        <div class="story-copy">
-          <span class="folio">03 / ADAPTABLE PDF</span>
-          <h3>PDF text with the breathing room of an EPUB.</h3>
-          <p>When a PDF contains selectable text, adaptable mode lays it out as a calm editorial page instead of stretching lines across the window. Original-page mode remains available whenever the authored layout matters.</p>
-          <ul>
-            <li>Readable measure, columns, margins, type, and book themes.</li>
-            <li>Text size changes without enlarging the paper itself.</li>
-            <li>Notes, search, progress, and read aloud follow the adapted text.</li>
-          </ul>
-          <a class="secondary" href="./docs/#formats">Compare PDF reading modes</a>
-        </div>
-        <figure class="screen-print">
-          <img src="./assets/screenshots/pdf-adaptable.png" alt="Autumn Reader displaying a PDF as a spacious two-column editorial page" width="1200" height="800" loading="lazy">
-          <figcaption>Adaptable PDF mode uses a focused page inset and an editorial text measure.</figcaption>
-        </figure>
-      </article>
-
-      <article class="release-story release-story-reverse">
-        <div class="story-copy">
-          <span class="folio">04 / READING JOURNAL</span>
-          <h3>Your reading life, composed as a journal.</h3>
-          <p>Autumn Pro turns reading activity into a private editorial report. See the days you read, time by book, reading hours, and your current streak without turning the experience into a generic dashboard.</p>
-          <ul>
-            <li>Calendar and daily activity views for recent and long-term habits.</li>
-            <li>Five books per page in a focused time-by-book index.</li>
-            <li>Export the complete panel as a JPG directly on your device.</li>
-          </ul>
-          <a class="secondary" href="#planes">Compare plans</a>
-        </div>
-        <figure class="screen-print screen-print-dark">
-          <img src="./assets/screenshots/reading-statistics.png" alt="Autumn Reader reading statistics with a calendar, daily activity, reading time by book, and an export action" width="1856" height="1800" loading="lazy">
-          <figcaption>The reading journal uses the current app theme and exports without account controls.</figcaption>
-        </figure>
-      </article>
-
-      <div class="edition-notes" aria-label="More recent improvements">
-        <p><strong>More page themes</strong><span>Autumn Pro adds new book themes while the reader controls keep the app's established colors.</span></p>
-        <p><strong>Optional local voices</strong><span>Native voices are ready by default; Piper and Kokoro models are installed only when you choose.</span></p>
-        <p><strong>Google sign-in</strong><span>Use Google or email and return securely to the packaged app.</span></p>
-        <p><strong>Quieter annotations</strong><span>Hide note markers without deleting notes, then show them again from Appearance.</span></p>
-      </div>
+      <p class="demo-disclaimer" data-i18n="walkthrough.note">Screens show the app in use. Book availability depends on the format and device.</p>
     </section>
 
-    <section class="intro" id="funciones" aria-labelledby="features-title">
-      <p class="eyebrow">DESIGNED FOR READERS</p>
-      <h2 id="features-title">Far more than opening a book.</h2>
-      <p>Organize your collection, shape every detail of the page, and keep the ideas you discover along the way.</p>
-      <div class="features">
-        <a href="./docs/#library"><span>01 / LIBRARY</span><h3>Everything in its place</h3><p>Import books, arrange them in folders, edit metadata, and find your favorites again.</p></a>
-        <a href="./docs/#appearance"><span>02 / READING</span><h3>A page made for you</h3><p>Adjust fonts, spacing, margins, columns, book themes, and whether note marks are visible.</p></a>
-        <a href="./docs/#notes"><span>03 / ANNOTATIONS</span><h3>Ideas that stay with you</h3><p>Mark passages, write notes, hide their markers when you want a quieter page, and return later.</p></a>
-        <a href="./docs/#cloud"><span>04 / SYNC</span><h3>Your library travels with you</h3><p>Choose which books live only on this device and which ones sync to your account.</p></a>
-        <a href="./docs/#voice"><span>05 / LOCAL AUDIO</span><h3>Listen without sending the book away</h3><p>Use installed System, Piper, or Kokoro voices and follow the narration on the page.</p></a>
-        <a href="./docs/#account"><span>06 / ACCOUNT</span><h3>Enter with Google or email</h3><p>Sign in securely, manage authorized devices, and keep each account's local library separate.</p></a>
-        <a href="#novedades"><span>07 / READING JOURNAL</span><h3>See the habit behind the pages</h3><p>Review calendars, streaks, reading time, and book activity, then export the panel as a JPG.</p></a>
-        <a href="#planes"><span>08 / AUTUMN PRO</span><h3>One Premium level, two ways to keep it</h3><p>Choose monthly or Lifetime access. Both options include the same Premium features and allowances.</p></a>
-      </div>
-    </section>
-
-    <section class="plans" id="planes" aria-labelledby="plans-title">
-      <header class="plans-heading">
-        <div>
-          <p class="eyebrow">CHOOSE YOUR EDITION</p>
-          <h2 id="plans-title">One Premium experience.<br>Two ways to keep it.</h2>
-        </div>
-        <p>Start free, subscribe monthly, or choose Lifetime. Monthly and Lifetime include the same Autumn Pro features and monthly cloud allowances.</p>
-      </header>
+    <section class="plans landing-plans" id="planes" aria-labelledby="plans-title">
+      <header class="plans-heading"><div><p class="eyebrow" data-i18n="plans.overline">Plans</p><h2 id="plans-title" data-i18n="plans.title">Start simply.<br>Make more room when you need it.</h2></div><p data-i18n="plans.lead">Read with the free plan, or add Autumn Pro for expanded cloud storage and reading tools.</p></header>
       <div class="plan-ledger" role="list">
-        <article class="plan-entry" role="listitem">
-          <div class="plan-title"><span>Free</span><strong>US$0</strong><small>Permanent</small></div>
-          <ul>
-            <li><span>Cloud storage</span><strong>500 MB</strong></li>
-            <li><span>Active devices</span><strong>2</strong></li>
-            <li><span>Local text to speech</span><strong>Unlimited</strong></li>
-            <li><span>Offline speech</span><strong>Device voices</strong></li>
-            <li><span>DeepL translation</span><strong>2,000 characters/month</strong></li>
-          </ul>
-          <a class="secondary" href="#descargas">Get Autumn Reader</a>
-        </article>
-        <article class="plan-entry plan-entry-featured" role="listitem">
-          <div class="plan-title"><span>Autumn Pro monthly</span><strong>US$5.99</strong><small>Renews monthly</small></div>
-          <ul>
-            <li><span>Cloud storage</span><strong>10 GB</strong></li>
-            <li><span>Active devices</span><strong>Unlimited</strong></li>
-            <li><span>Premium themes and statistics</span><strong>Included</strong></li>
-            <li><span>Offline speech</span><strong>Device voices; Piper and Kokoro optional</strong></li>
-            <li><span>DeepL translation</span><strong>20,000 characters/month</strong></li>
-          </ul>
-          <a class="primary" href="#descargas">Choose in the app</a>
-        </article>
-        <article class="plan-entry" role="listitem">
-          <div class="plan-title"><span>Autumn Pro Lifetime</span><strong>US$119.99</strong><small>One-time purchase</small></div>
-          <ul>
-            <li><span>Premium features</span><strong>Same as monthly</strong></li>
-            <li><span>Cloud storage</span><strong>10 GB</strong></li>
-            <li><span>Active devices</span><strong>Unlimited</strong></li>
-            <li><span>Offline speech</span><strong>Available without a subscription</strong></li>
-            <li><span>DeepL translation</span><strong>Same monthly allowance</strong></li>
-          </ul>
-          <a class="secondary" href="#descargas">Choose in the app</a>
-        </article>
+        <article class="plan-entry" role="listitem"><div class="plan-title"><span data-i18n="plan.free.name">Free</span><strong>US$0</strong><small data-i18n="plan.free.period">Always free</small></div><ul><li><span data-i18n="plan.cloud">Cloud storage</span><strong data-i18n="plan.free.cloud">500 MB</strong></li><li><span data-i18n="plan.devices">Active devices</span><strong>2</strong></li><li><span data-i18n="plan.offline">Read offline</span><strong data-i18n="plan.included">Included</strong></li></ul><a class="secondary" href="#descargas" data-i18n="plan.get">Get the app</a></article>
+        <article class="plan-entry plan-entry-featured" role="listitem"><div class="plan-title"><span data-i18n="plan.pro.monthly">Autumn Pro · monthly</span><strong>US$3.99</strong><small data-i18n="plan.month">Billed monthly</small></div><ul><li><span data-i18n="plan.cloud">Cloud storage</span><strong>10 GB</strong></li><li><span data-i18n="plan.devices">Active devices</span><strong data-i18n="plan.unlimited">Unlimited</strong></li><li><span data-i18n="plan.extras">Premium themes and reading journal</span><strong data-i18n="plan.included">Included</strong></li></ul><a class="primary" href="#descargas" data-i18n="plan.choose">Choose in the app</a></article>
+        <article class="plan-entry" role="listitem"><div class="plan-title"><span data-i18n="plan.pro.annual">Autumn Pro · annual</span><strong>US$34.99</strong><small data-i18n="plan.year">Billed annually · save about 27%</small></div><ul><li><span data-i18n="plan.cloud">Cloud storage</span><strong>10 GB</strong></li><li><span data-i18n="plan.devices">Active devices</span><strong data-i18n="plan.unlimited">Unlimited</strong></li><li><span data-i18n="plan.extras">Premium themes and reading journal</span><strong data-i18n="plan.included">Included</strong></li></ul><a class="secondary" href="#descargas" data-i18n="plan.choose">Choose in the app</a></article>
       </div>
-      <p class="plan-note">Lifetime is permanent access to Autumn Pro under the purchase terms. Cloud processing is not unlimited: individual allowances and shared service safeguards apply, and local reading and local voices remain available if a cloud service is temporarily paused.</p>
+      <p class="plan-note" data-i18n="plans.note">Prices, currency and applicable taxes may vary by store and location. Both Autumn Pro billing periods include the same benefits. Existing Lifetime purchases retain their Premium rights; Lifetime is no longer offered for new purchases.</p>
     </section>
 
-    <section class="statement" aria-labelledby="privacy-title">
-      <p class="eyebrow">PRIVATE BY DESIGN</p>
-      <h2 id="privacy-title">Your books are personal.<br><em>Their privacy should be too.</em></h2>
-      <p>Your library stays tied to your account on each device, you choose which books to sync, and local text-to-speech keeps the book text on the device.</p>
-      <a href="./privacidad.html" class="primary">Read the privacy policy</a>
+    <section class="download-band" id="descargas" aria-labelledby="download-title">
+      <div class="download-copy"><p class="eyebrow" data-i18n="downloads.overline">Take a book with you</p><h2 id="download-title" data-i18n="downloads.title">Find your version of Autumn Reader.</h2><p data-i18n="downloads.lead">Choose a trusted store, or visit the release page for current installers and availability.</p></div>
+      <div class="download-links"><a class="store-link" href="ms-windows-store://search/?query=Autumn%20Reader"><span data-i18n="downloads.windows.title">Windows</span><small data-i18n="downloads.windows.body">Find Autumn Reader in Microsoft Store</small></a><a class="store-link" href="https://play.google.com/store/search?q=Autumn%20Reader&c=apps" target="_blank" rel="noreferrer"><span data-i18n="downloads.android.title">Android</span><small data-i18n="downloads.android.body">Check Google Play availability</small></a><a class="release-link" href="https://github.com/fserlik/autumn-reader/releases" target="_blank" rel="noreferrer" data-i18n="downloads.releases">View all releases on GitHub</a></div>
     </section>
 
-    <section class="downloads" id="descargas" aria-labelledby="download-title">
-      <div>
-        <p class="eyebrow">START TODAY</p>
-        <h2 id="download-title">Take Autumn Reader with you.</h2>
-        <p>Install Autumn Reader through the official app store for your device. Windows users can get it from Microsoft Store.</p>
-      </div>
-      <div class="download-actions">
-        <a class="primary" href="ms-windows-store://search/?query=Autumn%20Reader">Microsoft Store</a>
-        <span>Android: check availability on Google Play</span>
-        <a class="secondary" href="./docs/">Read the guides</a>
-      </div>
-    </section>
+    <section class="privacy-note"><p class="eyebrow" data-i18n="privacy.overline">Your library is personal</p><p data-i18n="privacy.body">Keep books on your device, and choose which titles to sync across devices.</p><a href="./privacidad.html" data-i18n="privacy.link">Read the privacy policy</a></section>
   </main>
 
-  <footer>
-    <div><strong>Autumn Reader</strong><p>Stories for every season.</p></div>
-    <div><a href="./docs/">Documentation</a><a href="./privacidad.html">Privacy</a><a href="./terms/">Terms</a><a href="mailto:contact@autumnreader.lat">Contact</a><a href="https://github.com/fserlik/autumn-reader">Source code</a></div>
+  <footer class="landing-footer">
+    <div class="footer-brand"><a href="./" class="logo" data-i18n-aria-label="brand.aria"><img src="./autumn-leaf.png" alt=""><span>Autumn Reader</span></a><p data-i18n="footer.tagline">A quiet place for your books.</p></div>
+    <nav aria-label="Footer navigation" data-i18n-aria-label="footer.aria"><a href="./docs/" data-i18n="footer.documentation">Documentation</a><a href="#planes" data-i18n="nav.plans">Plans</a><a href="./terms/" data-i18n="footer.terms">Terms and conditions</a><a href="./privacidad.html" data-i18n="footer.privacy">Privacy policy</a><a href="mailto:contact@autumnreader.lat" data-i18n="footer.contact">Contact</a><a href="https://github.com/fserlik/autumn-reader" target="_blank" rel="noreferrer">GitHub</a></nav>
+    <span class="footer-mark" aria-hidden="true">© Autumn Reader</span>
   </footer>
 </body>
 </html>
