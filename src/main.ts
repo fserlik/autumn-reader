@@ -91,6 +91,9 @@ const icons = {
   brightness: '<circle cx="12" cy="12" r="3.5"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6m11 11 1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6m11-11 1.6-1.6"/>',
   textSize: '<path d="M3 6V4h10v2M8 4v16M5 20h6M15 10V8h6v2m-3-2v12m-2.5 0h5"/>',
   speech: '<path d="M5 10v4h3l4 3V7l-4 3H5zM16 9.2a4 4 0 0 1 0 5.6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  monitor: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8 21h8m-4-4v4"/>',
+  waveform: '<path d="M3 10v4m4-8v12m4-15v18m4-14v10m4-8v6m4-4v2"/>',
+  neural: '<circle cx="12" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="12" cy="19" r="2"/><path d="m10.7 6.4-3.4 4.2m6-4.2 3.4 4.2m-9.1 3.1 3.1 4m6.6-4-3.1 4"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   volume: '<path d="M4 9v6h4l5 4V5L8 9H4zM17 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11"/>',
   speed: '<path d="M4.9 19a9 9 0 1 1 14.2 0M12 13l4-4M7 19h10"/>',
@@ -253,7 +256,7 @@ app.innerHTML = `
               <div class="tts-settings-columns">
                 <section class="tts-voices-panel" aria-labelledby="tts-voices-title">
                   <header class="tts-catalog-heading">
-                    <div class="tts-catalog-title"><span class="tts-panel-icon" aria-hidden="true">${svg("speech", 22)}</span><div><h3 id="tts-voices-title">${t("ttsVoiceLibrary")}</h3><p>${t("ttsChooseVoiceHelp")}</p></div></div>
+                    <div class="tts-catalog-title"><div><h3 id="tts-voices-title">${t("ttsVoiceLibrary")}</h3><p>${t("ttsChooseVoiceHelp")}</p></div></div>
                     <div class="tts-library-tools">
                       <label class="tts-voice-search" for="tts-voice-search">${svg("search", 16)}<input id="tts-voice-search" type="search" placeholder="${t("ttsSearchVoices")}" aria-label="${t("ttsSearchVoices")}" /></label>
                       <button id="tts-refresh-voices" class="tts-quiet-action" type="button" aria-label="${t("ttsFindDeviceVoices")}" title="${t("ttsFindDeviceVoices")}">${svg("refresh", 17)}</button>
@@ -273,7 +276,7 @@ app.innerHTML = `
                   </div>
                 </section>
                 <section class="tts-playback-panel" aria-labelledby="tts-playback-title">
-                  <header class="tts-panel-heading"><span class="tts-panel-icon" aria-hidden="true">${svg("settings", 22)}</span><h3 id="tts-playback-title">${t("ttsPlaybackSettings")}</h3></header>
+                  <header class="tts-panel-heading"><h3 id="tts-playback-title">${t("ttsPlaybackSettings")}</h3></header>
                   <div class="tts-playback-controls">
                     <label class="tts-playback-control" for="tts-default-rate"><span>${svg("speed", 22)}<strong>${t("ttsSpeed")}</strong></span><output id="tts-default-rate-value" for="tts-default-rate">1.00×</output></label>
                     <input id="tts-default-rate" class="tts-playback-range" type="range" min="0.5" max="2" step="0.1" aria-label="${t("ttsSpeed")}" />
@@ -3712,6 +3715,13 @@ function localeName(locale: string): string {
   catch { return locale; }
 }
 
+function localeRegionName(locale: string, fallback: string): string {
+  const region = locale.split("-")[1];
+  if (!region) return fallback;
+  try { return new Intl.DisplayNames([language], { type: "region" }).of(region) ?? fallback; }
+  catch { return fallback; }
+}
+
 function renderReaderVoiceOptions(): void {
   const select = document.querySelector<HTMLSelectElement>("#tts-reader-voice");
   if (!select) return;
@@ -3729,6 +3739,7 @@ function renderReaderVoiceOptions(): void {
 }
 
 function engineHelp(engine: TtsEngineId): string {
+  if (engine === "system" && isWindowsDesktop) return t("ttsEngineSystemWindowsHelp");
   return t(engine === "system" ? "ttsEngineSystemHelp" : engine === "piper" ? "ttsEnginePiperHelp" : "ttsEngineKokoroHelp");
 }
 
@@ -3744,7 +3755,7 @@ function renderTtsEngineControls(): void {
     card.dataset.ttsEngine = engine; card.dataset.engine = engine;
     card.disabled = !supported; card.setAttribute("aria-pressed", String(selected));
     const icon = document.createElement("span"); icon.className = "tts-engine-icon"; icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = svg(engine === "system" ? "pageGrid" : engine === "piper" ? "speech" : "brightness", 29);
+    icon.innerHTML = svg(engine === "system" ? "monitor" : engine === "piper" ? "waveform" : "neural", 29);
     const copy = document.createElement("span"); copy.className = "tts-engine-copy";
     const title = document.createElement("strong"); title.textContent = t(engine === "system" ? "ttsEngineSystem" : engine === "piper" ? "ttsEnginePiper" : "ttsEngineKokoro");
     const description = document.createElement("span"); description.textContent = engineHelp(engine);
@@ -3827,8 +3838,10 @@ function renderVoiceRows(root: HTMLElement, rows: CatalogRow[]): void {
       preview.disabled = !row.installed || !row.compatible; preview.setAttribute("aria-label", t("ttsPreviewNamedVoice", { voice: row.name })); preview.title = t("ttsPreview"); preview.innerHTML = svg("play", 16);
       const title = document.createElement("div"); title.className = "tts-voice-identity";
       const heading = document.createElement("h4"); heading.textContent = row.name;
-      const meta = document.createElement("p"); meta.textContent = `${localeName(row.locale)} · ${group.textContent}`;
-      title.append(heading, meta);
+      title.append(heading);
+      if (isDefault) { const badge = document.createElement("span"); badge.className = "tts-voice-default"; badge.textContent = t("ttsDefault"); title.append(badge); }
+      const meta = document.createElement("p"); meta.textContent = [localeName(row.locale), localeRegionName(row.locale, row.region)].filter(Boolean).join(" · ");
+      title.append(meta);
       const details = document.createElement("div"); details.className = "tts-voice-details";
       const status = document.createElement("span"); status.className = `tts-voice-state ${row.installed ? "is-installed" : ""}`;
       if (packageProgress && "error" in packageProgress) status.textContent = packageProgress.error;
@@ -4030,6 +4043,8 @@ $("#tts-engine-manager").addEventListener("click", event => {
     return;
   }
   stopTts(false); ttsPreferences = saveTtsPreferences({ ...ttsPreferences, engine });
+  $<HTMLSelectElement>("#tts-engine-filter").value = engine;
+  $<HTMLInputElement>("#tts-voice-search").value = "";
   logTtsDiagnostic("engine_selected", engine);
   if (bookTtsPreferences.voiceId.startsWith("cloud:")) {
     bookTtsPreferences = { ...bookTtsPreferences, voiceId: "" };

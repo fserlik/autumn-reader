@@ -1651,26 +1651,26 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .tts-panel-heading p, .tts-catalog-title p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .tts-panel-icon { display: grid; place-items: center; width: 29px; height: 31px; flex: none; color: var(--accent); }
 .tts-engine-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 14px; }
-.tts-engine-card { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) 22px; align-items: center; gap: 13px; min-width: 0; min-height: 112px; padding: 15px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: start; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
+.tts-engine-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 158px; padding: 17px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: start; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
 .tts-engine-card:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-alt); }
 .tts-engine-card.is-active { border: 1.5px solid var(--accent); background: var(--surface-alt); }
 .tts-engine-card:focus-visible, .tts-voice-search:focus-within, .tts-quiet-action:focus-visible, .tts-catalog-filters summary:focus-visible, .tts-voice-scroll:focus-visible, .tts-settings-sheet button:focus-visible, .tts-settings-sheet input:focus-visible, .tts-settings-sheet select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tts-engine-card:disabled { cursor: not-allowed; opacity: .56; }
-.tts-engine-icon { display: grid; place-items: center; width: 40px; height: 42px; color: var(--accent); }
+.tts-engine-icon { display: grid; place-items: center; width: 38px; height: 34px; color: var(--accent); }
 .tts-engine-card[data-engine="system"] .tts-engine-icon { color: var(--ink); }
 .tts-engine-card[data-engine="kokoro"] .tts-engine-icon { color: var(--accent-dark); }
-.tts-engine-copy { display: grid; min-width: 0; gap: 4px; }
+.tts-engine-copy { display: grid; min-width: 0; gap: 4px; margin-top: 8px; }
 .tts-engine-copy strong { overflow: hidden; color: var(--ink); font: 700 18px/1.2 Georgia, serif; text-overflow: ellipsis; white-space: nowrap; }
 .tts-engine-copy > span { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .tts-engine-copy small { color: var(--muted); font-size: 11px; line-height: 1.35; }
-.tts-engine-check { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; color: transparent; }
+.tts-engine-check { position: absolute; top: 15px; right: 15px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 50%; color: transparent; }
 .tts-engine-card.is-active .tts-engine-check { border-color: var(--accent); background: var(--accent); color: var(--bg); }
 .tts-engine-card.is-active .tts-engine-check svg { width: 14px; height: 14px; stroke-width: 2.5; }
 .tts-engine-status { color: var(--accent-dark) !important; font-weight: 700; }
-.tts-settings-columns { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(260px, 1fr); align-items: stretch; gap: 15px; }
-.tts-voices-panel, .tts-playback-panel { height: clamp(320px, 36vh, 350px); min-height: 0; overflow: hidden; }
-.tts-voices-panel { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
-.tts-catalog-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-width: 0; padding: 16px 18px 13px; }
+.tts-settings-columns { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(260px, 1fr); align-items: stretch; gap: 15px; min-width: 0; }
+.tts-voices-panel, .tts-playback-panel { height: clamp(350px, 43vh, 440px); min-height: 0; overflow: hidden; }
+.tts-voices-panel { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
+.tts-catalog-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-width: 0; padding: 19px 20px 15px; }
 .tts-catalog-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .tts-catalog-title > div { min-width: 0; }
 .tts-library-tools { display: flex; align-items: center; gap: 7px; flex: none; }
@@ -1687,7 +1687,7 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .tts-catalog-filter-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 0 10px; }
 .tts-catalog-filter-fields label { display: grid; min-width: 0; gap: 4px; color: var(--muted); font-size: 10px; }
 .tts-catalog-filter-fields select { width: 100%; min-width: 0; min-height: 33px; padding: 0 26px 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink); font: inherit; font-size: 11px; }
-.tts-voice-scroll { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.tts-voice-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .tts-voice-scroll::-webkit-scrollbar { display: block; width: 7px; height: 7px; }
 .tts-voice-scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: var(--line); background-clip: padding-box; }
 .tts-voice-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -1701,9 +1701,10 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .tts-voice-preview { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--accent); cursor: pointer; }
 .tts-voice-preview:hover:not(:disabled) { border-color: var(--accent); background: var(--surface); }
 .tts-voice-preview:disabled { opacity: .42; cursor: not-allowed; }
-.tts-voice-identity { display: grid; min-width: 0; gap: 3px; }
+.tts-voice-identity { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; gap: 3px 8px; }
 .tts-voice-identity h4 { overflow: hidden; margin: 0; color: var(--ink); font: 700 15px/1.25 Georgia, serif; text-overflow: ellipsis; white-space: nowrap; }
-.tts-voice-identity p { overflow: hidden; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.tts-voice-identity p { grid-column: 1 / -1; overflow: hidden; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.tts-voice-default { padding: 3px 7px; border: 1px solid var(--accent); border-radius: 4px; background: var(--surface-alt); color: var(--ink); font-size: 10px; line-height: 1.2; white-space: nowrap; }
 .tts-voice-details { display: grid; min-width: 0; gap: 3px; }
 .tts-voice-details small { overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .tts-voice-state { color: var(--muted); font-size: 11px; line-height: 1.35; }
@@ -1718,16 +1719,16 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .tts-voice-select[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--bg); }
 .tts-voice-select:disabled { opacity: .55; cursor: default; }
 .tts-voice-select svg { width: 15px; height: 15px; stroke-width: 2.5; }
-.tts-playback-panel { padding: 17px 18px; }
-.tts-playback-panel .tts-panel-heading { margin-bottom: 24px; }
+.tts-playback-panel { padding: 21px 22px; }
+.tts-playback-panel .tts-panel-heading { margin-bottom: 28px; }
 .tts-playback-panel .tts-panel-heading h3 { margin: 0; }
-.tts-playback-controls { display: grid; gap: 27px; padding: 0 5px; }
+.tts-playback-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 7px 14px; padding: 0 3px; }
 .tts-playback-control { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink); }
-.tts-playback-control > span { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.tts-playback-control > span { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .tts-playback-control svg { flex: none; color: var(--accent); }
 .tts-playback-control strong { font-size: 13px; font-weight: 600; }
 .tts-playback-control output { color: var(--ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tts-playback-range { display: block; width: calc(100% - 45px); height: 22px; margin: -20px 0 0 auto; accent-color: var(--accent); cursor: pointer; }
+.tts-playback-range { display: block; grid-column: 1 / -1; width: 100%; height: 24px; margin: 0 0 18px; accent-color: var(--accent); cursor: pointer; }
 .tts-playback-range:focus-visible { outline-offset: 4px; }
 .tts-settings-sheet select:focus-visible, .tts-settings-sheet input:focus-visible, .tts-settings-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tts-import-dialog { width: min(620px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
@@ -3217,7 +3218,7 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 }
 
 @media (max-width: 980px) {
-  .tts-engine-card { grid-template-columns: 34px minmax(0, 1fr) 20px; gap: 10px; padding: 13px 11px; }
+  .tts-engine-card { min-height: 158px; padding: 14px 12px; }
   .tts-engine-icon { width: 34px; }
   .tts-engine-copy strong { font-size: 16px; }
   .tts-engine-copy > span { font-size: 11px; }
@@ -3230,7 +3231,9 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
   .tts-settings-sheet { gap: 13px; }
   .tts-engine-panel { padding: 15px; }
   .tts-engine-cards { grid-template-columns: 1fr; gap: 8px; }
-  .tts-engine-card { grid-template-columns: 38px minmax(0, 1fr) 22px; min-height: 88px; padding: 12px 14px; }
+  .tts-engine-card { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 82px; padding: 11px 14px; }
+  .tts-engine-copy { margin-top: 0; padding-right: 28px; }
+  .tts-engine-icon { grid-column: 1; grid-row: 1; }
   .tts-engine-copy strong { font-size: 17px; }
   .tts-settings-columns { grid-template-columns: minmax(0, 1fr); gap: 13px; }
   .tts-voices-panel { height: clamp(240px, 46dvh, 360px); }
@@ -3253,8 +3256,8 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
   .tts-voice-group, .tts-catalog-status, .tts-catalog-empty { padding-inline: 14px; }
   .tts-playback-panel { padding: 16px 15px; }
   .tts-playback-panel .tts-panel-heading { margin-bottom: 21px; }
-  .tts-playback-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; }
-  .tts-playback-range { width: 100%; margin: -9px 0 0; }
+  .tts-playback-controls { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 14px; }
+  .tts-playback-range { grid-column: 1 / -1; width: 100%; margin: 0 0 15px; }
 }
 
 @media (max-width: 420px) {
@@ -3266,8 +3269,8 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
   .tts-voice-preview, .tts-voice-select { width: 38px; height: 38px; }
   .tts-voice-actions { max-width: 96px; gap: 2px; }
   .tts-voice-actions .text-link { max-width: 88px; overflow: hidden; padding-inline: 2px; font-size: 10px; text-overflow: ellipsis; }
-  .tts-playback-controls { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .tts-playback-range { width: calc(100% - 45px); margin: -8px 0 3px auto; }
+  .tts-playback-controls { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; }
+  .tts-playback-range { grid-column: 1 / -1; width: 100%; margin: 0 0 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

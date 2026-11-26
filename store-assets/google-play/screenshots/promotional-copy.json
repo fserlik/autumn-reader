@@ -1,0 +1,50 @@
+﻿{
+  "01-library.png": {
+    "es-419": "Todos tus libros, en un solo lugar",
+    "en-US": "All your books, together",
+    "it-IT": "Tutti i tuoi libri, insieme",
+    "fr-FR": "Tous vos livres réunis"
+  },
+  "02-reader.png": {
+    "es-419": "Sumergite en tus historias",
+    "en-US": "Settle into a good story",
+    "it-IT": "Immergiti nelle storie",
+    "fr-FR": "Plongez dans vos histoires"
+  },
+  "03-reading-customization.png": {
+    "es-419": "Leé a tu manera",
+    "en-US": "Read your way",
+    "it-IT": "Leggi a modo tuo",
+    "fr-FR": "Lisez à votre façon"
+  },
+  "04-reader-navigation.png": {
+    "es-419": "Encontrá tu próximo capítulo",
+    "en-US": "Find your next chapter",
+    "it-IT": "Trova il prossimo capitolo",
+    "fr-FR": "Trouvez votre prochain chapitre"
+  },
+  "05-dark-reading.png": {
+    "es-419": "Leé con luz tenue",
+    "en-US": "Read in a softer light",
+    "it-IT": "Leggi con una luce più tenue",
+    "fr-FR": "Lisez dans une lumière douce"
+  },
+  "06-native-tts.png": {
+    "es-419": "Escuchá tus libros",
+    "en-US": "Listen to your books",
+    "it-IT": "Ascolta i tuoi libri",
+    "fr-FR": "Écoutez vos livres"
+  },
+  "07-library-folders.png": {
+    "es-419": "Organizá tu biblioteca",
+    "en-US": "Keep your library in order",
+    "it-IT": "Organizza la tua biblioteca",
+    "fr-FR": "Organisez votre bibliothèque"
+  },
+  "08-notes-highlights.png": {
+    "es-419": "Guardá tus pasajes favoritos",
+    "en-US": "Save your favorite passages",
+    "it-IT": "Conserva i tuoi passaggi preferiti",
+    "fr-FR": "Gardez vos passages préférés"
+  }
+}
