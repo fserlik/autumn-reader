@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#351b1f" />
+  <meta name="robots" content="noindex" />
+  <title>Autumn Reader · Payment received</title>
+  <link rel="icon" type="image/png" href="./autumn-leaf.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./checkout-copy.js"></script>
+</head>
+<body class="checkout-page" data-checkout-page="received">
+  <main class="checkout-shell" aria-labelledby="checkout-title">
+    <div class="checkout-tools" aria-label="Checkout display options">
+      <div class="language-switcher" role="group" aria-label="Choose language">
+        <button type="button" data-checkout-lang="en">EN</button><span aria-hidden="true">/</span><button type="button" data-checkout-lang="es">ES</button><span aria-hidden="true">/</span><button type="button" data-checkout-lang="it">IT</button><span aria-hidden="true">/</span><button type="button" data-checkout-lang="fr">FR</button>
+      </div>
+      <button class="checkout-theme-toggle" type="button" data-checkout-theme aria-label="Use dark theme" aria-pressed="false"><span aria-hidden="true">◐</span></button>
+    </div>
+    <img class="checkout-leaf" src="./autumn-leaf.png" alt="" />
+    <p class="section-label">Autumn Reader</p>
+    <h1 id="checkout-title" data-checkout-copy="receivedTitle">Payment received</h1>
+    <p class="checkout-status" role="status" data-checkout-copy="receivedStatus">Return to Autumn Reader. Premium access appears after our server verifies the payment.</p>
+    <div class="checkout-return-links"><a class="text-link" href="autumnreader://" data-checkout-copy="returnApp">Return to Autumn Reader</a><a class="text-link" href="./" data-checkout-copy="returnSite">Visit the website</a></div>
+  </main>
+</body>
+</html>

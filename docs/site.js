@@ -134,9 +134,9 @@
     ["ACCOUNT", "plans", "Plans and limits", "Compare the current capabilities of each tier.", [
       ["Free", "Free includes 500 MB of cloud storage, two active devices, sync, offline reading, and local text to speech."],
       ["Autumn Pro monthly", "Autumn Pro costs US$3.99 per month, renews automatically, and includes 10 GB of cloud storage, unlimited devices, and 20,000 DeepL characters per UTC month."],
-      ["Autumn Pro annual", "Autumn Pro costs US$34.99 per year, renews automatically, and includes the same benefits as monthly billing. That is about 27% less than twelve monthly payments. Existing Lifetime purchases retain their Premium rights; Lifetime is no longer sold."],
+      ["Autumn Pro annual", "Autumn Pro costs US$34.99 per year, renews automatically, and includes the same benefits as monthly billing. That is about 27% less than twelve monthly payments. Benefits previously granted to an account remain subject to their original terms."],
       ["DeepL", "Translation includes 2,000 characters per UTC month on Free and 20,000 on Autumn Pro. Shared global, provider, lifetime, and zero-paid-budget safeguards can pause new requests before an individual quota is exhausted."],
-      ["Billing", "Android purchases use Google Play Billing. Windows checkout availability is shown in the app. Existing Lemon Squeezy subscriptions continue under their current terms; new Lifetime purchases are unavailable."],
+      ["Billing", "Paddle Billing is used for supported desktop purchases; Google Play Billing is used for Android purchases made through Google Play. The app shows localized price, applicable tax, renewal period, and subscription management before purchase."],
       ["Downgrading", "A lower quota does not automatically delete existing files. If your account exceeds the new limit, new uploads may be paused until you free enough space."]
     ]],
     ["HELP", "troubleshooting", "Troubleshooting", "Try these quick checks for common problems.", [
