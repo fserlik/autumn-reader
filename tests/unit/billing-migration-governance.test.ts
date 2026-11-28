@@ -5,6 +5,7 @@ import {
   buildBillingMigrationPlan,
   EXCLUDED_RETIREMENT_MIGRATIONS,
   FROZEN_CATALOG_REDEFINITIONS,
+  PROVIDER_STRUCTURAL_MIGRATIONS,
   PROVIDER_SCHEMA_MIGRATIONS,
   SHARED_CONTRACT_MIGRATION,
 } from "../../scripts/billing-migration-plan.mjs";
@@ -53,6 +54,25 @@ test("the initial Production cut requires both legacy provider bases before the 
   expect(plan.at(-1)).toBe(SHARED_CONTRACT_MIGRATION);
   expect(() => buildBillingMigrationPlan(["google_play"], { target: "production_initial" }))
     .toThrow("must include both Google Play and Paddle");
+});
+
+test("Google Play Production includes both agreed structural bases but excludes Paddle activation migrations", () => {
+  const plan = buildBillingMigrationPlan(["google_play"], { target: "production_google_play" });
+  expect(plan).toEqual([
+    PROVIDER_STRUCTURAL_MIGRATIONS.google_play,
+    PROVIDER_STRUCTURAL_MIGRATIONS.paddle,
+    "202611250002_hide_lifetime_catalog_price.sql",
+    SHARED_CONTRACT_MIGRATION,
+  ]);
+  expect(plan).toContain(PROVIDER_STRUCTURAL_MIGRATIONS.paddle);
+  expect(plan.filter(file => PROVIDER_SCHEMA_MIGRATIONS.paddle.includes(file)))
+    .toEqual([PROVIDER_STRUCTURAL_MIGRATIONS.paddle]);
+  expect(plan).not.toContain(EXCLUDED_RETIREMENT_MIGRATIONS[0]);
+  expect(plan).not.toContain(EXCLUDED_RETIREMENT_MIGRATIONS[1]);
+  expect(plan).not.toContain("202611270003_paddle_live_reconciliation_schedule.sql");
+  expect(plan).not.toContain("202611270004_schedule_google_play_reconciliation.sql");
+  expect(() => buildBillingMigrationPlan(["google_play", "paddle"], { target: "production_google_play" }))
+    .toThrow("requires a clean provider ledger");
 });
 
 test("Staging's exact applied provider ledger produces an owner-only plan", () => {

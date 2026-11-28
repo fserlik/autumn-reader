@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const SHARED_CONTRACT_MIGRATION = "202611280001_unified_provider_billing_contract.sql";
+export const PROVIDER_STRUCTURAL_MIGRATIONS = Object.freeze({
+  google_play: "202611250001_google_play_billing.sql",
+  paddle: "202611260001_paddle_billing.sql",
+});
 
 // Schema migrations only. Environment-specific cron migrations are managed in
 // a separate release step; retirement migrations are intentionally excluded.
@@ -43,7 +47,7 @@ export function buildBillingMigrationPlan(providerOrder, options = {}) {
   const appliedMigrations = new Set(options.appliedMigrations ?? []);
   const contractApplied = appliedMigrations.has(SHARED_CONTRACT_MIGRATION);
   const target = options.target ?? "disposable";
-  if (!["disposable", "production_initial", "staging"].includes(target)) {
+  if (!["disposable", "production_initial", "production_google_play", "staging"].includes(target)) {
     throw new Error(`Unsupported billing migration target: ${target}`);
   }
   const seen = new Set();
@@ -62,6 +66,11 @@ export function buildBillingMigrationPlan(providerOrder, options = {}) {
        seen.size !== 2 || !seen.has("google_play") || !seen.has("paddle"))) {
     throw new Error("The initial Production cut must include both Google Play and Paddle before the shared contract.");
   }
+  if (target === "production_google_play" &&
+      (contractApplied || seen.size !== 1 || !seen.has("google_play") ||
+       Object.values(PROVIDER_SCHEMA_MIGRATIONS).flat().some(file => appliedMigrations.has(file)))) {
+    throw new Error("A Google Play Production cut requires a clean provider ledger, the Google Play request, and no previously applied provider or shared-contract migration.");
+  }
   if (target === "staging" &&
       (!providerInstalled("google_play") || !providerInstalled("paddle"))) {
     throw new Error("Staging finalization requires every Google Play and Paddle schema migration to be recorded as applied.");
@@ -72,6 +81,24 @@ export function buildBillingMigrationPlan(providerOrder, options = {}) {
       throw new Error(`Provider ${lateProviders.join(", ")} cannot be added with its historical base migration after the shared contract; prepare a reviewed forward-only provider migration.`);
     }
     return [];
+  }
+  if (target === "production_google_play") {
+    // The agreed common contract is based on both historical structural
+    // migrations. Include Paddle's schema base only; do not include Paddle's
+    // reconciliation/webhook/simulation/Live migrations or its scheduler.
+    const productionPlan = [
+      PROVIDER_STRUCTURAL_MIGRATIONS.google_play,
+      PROVIDER_STRUCTURAL_MIGRATIONS.paddle,
+      "202611250002_hide_lifetime_catalog_price.sql",
+      SHARED_CONTRACT_MIGRATION,
+    ];
+    const migrationDir = path.join(root, "supabase", "migrations");
+    for (const file of productionPlan) {
+      if (!fs.existsSync(path.join(migrationDir, file))) {
+        throw new Error(`Billing migration is missing: ${file}`);
+      }
+    }
+    return productionPlan;
   }
   const plan = [];
   for (const provider of providerOrder) {

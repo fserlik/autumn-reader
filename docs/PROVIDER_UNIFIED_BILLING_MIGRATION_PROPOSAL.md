@@ -93,6 +93,8 @@ Recuperación: un fallo antes del `COMMIT` se revierte transaccionalmente y no r
 
 ## Lanzamientos comerciales independientes y preflight
 
+El preflight actual de Staging, el ledger real, el plan simulado exacto, el estado agregado previo y los bloqueos se registran en [`STAGING_BILLING_CONTRACT_PREFLIGHT.md`](./STAGING_BILLING_CONTRACT_PREFLIGHT.md). El plan vigente devuelve solo `202611280001_unified_provider_billing_contract.sql`; permanece pendiente de autorización y de un backup restaurable de Staging.
+
 Las migraciones base pueden instalarse conjuntamente sin activar los servicios de compra, con una salvedad: ambas editan el catálogo comercial genérico y redefinen temporalmente `public.plan_catalog()`. Google Play crea sus tablas/funciones y ofertas mensuales/anuales, desactiva Lifetime y reemplaza el RPC; Paddle agrega sus tablas/funciones, ofertas y otra definición del RPC. El contrato común debe ser el último cambio de catálogo.
 
 La base Google Play no configura secretos/Vault, cron, URL de webhook/RTDN, conexión con Google Play Developer API ni Edge Functions. No inserta subscriptions, purchases, purchase tokens ni grants. `apply_google_play_entitlement()` y las funciones auxiliares quedan ejecutables únicamente por `service_role`; sus cuerpos no corren al crear la función. La base Paddle tiene el mismo límite operativo: no configura secretos, webhook remoto ni cron; `process_paddle_webhook_event()` es `service_role`-only y la creación de la función no procesa eventos ni otorga derechos.
