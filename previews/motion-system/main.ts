@@ -55,6 +55,36 @@ function render() {
   document.documentElement.dataset.motion = enabled() ? "on" : "off";
   app.innerHTML = `<div class="preview"><div class="preview-bar"><div class="preview-name"><img src="${leafUrl}" alt=""><div><strong>Autumn Reader</strong><span>${t("preview")}</span></div></div><div class="preview-controls"><label>${t("animations")} <button class="switch ${state.motion ? "is-on" : ""}" data-action="motion" role="switch" aria-checked="${state.motion}" aria-label="${t("animations")}"><span></span></button></label><div class="segmented"><button data-device="desktop" aria-pressed="${state.device === "desktop"}">${t("desktop")}</button><button data-device="mobile" aria-pressed="${state.device === "mobile"}">${t("mobile")}</button></div><div class="segmented"><button data-theme="light" aria-pressed="${state.theme === "light"}">${t("light")}</button><button data-theme="dark" aria-pressed="${state.theme === "dark"}">${t("dark")}</button></div><select id="language" aria-label="${t("language")}"><option value="es" ${state.lang === "es" ? "selected" : ""}>Español</option><option value="en" ${state.lang === "en" ? "selected" : ""}>English</option><option value="it" ${state.lang === "it" ? "selected" : ""}>Italiano</option><option value="fr" ${state.lang === "fr" ? "selected" : ""}>Français</option></select><button class="preview-auth" data-action="auth">${state.auth ? t("back") : t("auth")}</button></div></div>${reduced.matches ? `<p class="reduced-note">${t("reduced")}</p>` : ""}<div class="preview-stage"><div class="device-frame ${state.device}" id="device-frame">${state.auth ? auth() : `<div class="shell ${state.sidebar ? "" : "collapsed"}"><aside class="sidebar"><div class="brand"><img src="${leafUrl}" alt=""><span>Autumn <strong>Reader</strong></span></div><nav aria-label="${t("nav")}">${navButton("home")}${navButton("library")}${navButton("reader")}${navButton("settings")}</nav><button class="sidebar-toggle" data-action="sidebar" aria-label="${state.sidebar ? t("collapse") : t("expand")}">☰</button></aside><div class="workspace"><header class="topbar"><h1>${t(state.view)}</h1><span>${t("mock")}</span></header><main class="content-area" id="content-area">${state.view === "library" ? library() : state.view === "home" ? home() : state.view === "settings" ? settings() : reader()}</main></div></div>`}<div class="dialog-overlay" data-open="${state.dialog}" aria-hidden="${!state.dialog}"><div class="dialog-box" role="dialog" aria-modal="true" aria-label="${t("dialog")}"><h2>${t("dialog")}</h2><p>${t("dialogBody")}</p><div><button data-action="dialog-close">${t("cancel")}</button><button class="primary-button" data-action="dialog-close">${t("continue")}</button></div></div></div></div></div></div>`;
 }
+let viewTransitionId = 0;
+function transitionView(next: View) {
+  const content = document.querySelector<HTMLElement>("#content-area");
+  if (!content) return;
+  const id = ++viewTransitionId;
+  content.querySelectorAll(".view-exit-layer").forEach(layer => layer.remove());
+  const previous = content.firstElementChild as HTMLElement | null;
+  if (!previous) { state.view = next; rerenderContent(false); return; }
+  const scrollTop = content.scrollTop;
+  const snapshot = previous.cloneNode(true) as HTMLElement;
+  snapshot.classList.add("view-exit-layer");
+  snapshot.setAttribute("aria-hidden", "true");
+  snapshot.inert = true;
+  state.view = next;
+  content.innerHTML = `${state.view === "library" ? library() : state.view === "home" ? home() : state.view === "settings" ? settings() : reader()}`;
+  content.append(snapshot);
+  content.scrollTop = scrollTop;
+  document.querySelector<HTMLElement>(".topbar h1")!.textContent = t(state.view);
+  document.querySelectorAll<HTMLButtonElement>(".nav-button").forEach(button => { const active = button.dataset.view === state.view; button.classList.toggle("active", active); button.setAttribute("aria-current", active ? "page" : "false"); });
+  if (!enabled()) { snapshot.remove(); return; }
+  const forward = next === "reader" || (next === "settings" && state.view !== "settings");
+  const sign = forward ? 1 : -1;
+  const incoming = content.firstElementChild as HTMLElement | null;
+  const exitAnimation = snapshot.animate([
+    { opacity: 1, transform: "translateX(0)" },
+    { opacity: 0, transform: `translateX(${-sign * 10}px)` }
+  ], { duration: 120, easing: easeOut });
+  if (incoming) move(incoming, `translateX(${sign * 12}px)`, 180);
+  exitAnimation.onfinish = () => { if (id === viewTransitionId) snapshot.remove(); };
+}
 function rerenderContent(animateEntry = true, direction = 1) {
   const content = document.querySelector<HTMLElement>("#content-area"); if (!content) return;
   content.innerHTML = state.view === "library" ? library() : state.view === "home" ? home() : state.view === "settings" ? settings() : reader();
@@ -84,7 +114,7 @@ function authTransition(mode: "welcome" | "signin") {
 }
 app.addEventListener("click", event => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button"); if (!button) return;
-  if (button.dataset.view) { state.view = button.dataset.view as View; state.menu = false; rerenderContent(false); return; }
+  if (button.dataset.view) { const next = button.dataset.view as View; if (next === state.view) return; state.menu = false; transitionView(next); return; }
   if (button.dataset.device) { state.device = button.dataset.device as typeof state.device; render(); return; }
   if (button.dataset.theme) { state.theme = button.dataset.theme as typeof state.theme; render(); return; }
   if (button.dataset.action === "motion") { state.motion = !state.motion; render(); return; }

@@ -5,7 +5,7 @@ Rama `feature/auth-redesign`. Aplicación 0.5.0. Inspección de `src/main.ts`, `
 ## Estado actual
 
 - Hay transiciones aisladas en autenticación, sidebar del lector, controles y carpetas. No existe una escala central de duración y curvas para la interfaz.
-- `setView` en `src/main.ts` cambia secciones mediante `hidden`. Según la corrección del usuario, los cambios de página/sección existentes quedan inmediatos y fuera de este proyecto.
+- `setView` en `src/main.ts` cambia secciones mediante `hidden`. Esta actualización prototipa entrada y salida solo para cambios de sección: superpone una copia saliente aria-oculta mientras el nuevo contenido entra. Las páginas del lector y su animación de pasar página no participan.
 - La transición de páginas EPUB/PDF usa `autumn-page-turn-animation` y respeta movimiento reducido. Debe seguir siendo independiente de la nueva preferencia global.
 - La transición compartida de autenticación aprobada usa una duración de 560 ms. Se conserva tal cual cuando las animaciones están activadas; el control global futuro solo debe poder omitir el movimiento.
 
@@ -38,7 +38,7 @@ Los tokens de esta fase viven solo en el prototipo. Para integrar, usar una pref
 ## Candidatos descartados o preservados
 
 1. Paso de páginas EPUB/PDF: ajuste independiente ya existente; no tocar.
-2. Cambio entre secciones Home/Biblioteca/Lector/Ajustes: inmediato por indicación del usuario; no animar la página completa.
+2. Elementos permanentes de navegación: estáticos. Las secciones Home/Biblioteca/Lector/Ajustes se cruzan en paralelo dentro del área de contenido; la navegación no se desplaza.
 3. Navegación con teclado, foco y atajos: inmediata por frecuencia y accesibilidad.
 4. Reproducción/pausa TTS y selección de menús: respuesta inmediata; solo el panel de origen puede animarse.
 5. Tarjetas individuales en listas largas: sin entradas escalonadas; retrasarían la lectura y el desplazamiento.
