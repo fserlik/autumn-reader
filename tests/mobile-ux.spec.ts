@@ -28,6 +28,7 @@ test("auth shares Android top inset and theme tokens across its modes", async ({
     expect(styles.heading).toBe(styles.label);
     expect(styles.background).not.toBe(styles.heading);
   };
+  await page.locator("#auth-start-login").click();
   await check();
   await page.screenshot({ path: info.outputPath("auth-entry.png"), fullPage: true });
   await page.locator("#auth-register-tab").click(); await expect(heading).toContainText("cuenta"); await check();

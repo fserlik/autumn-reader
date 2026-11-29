@@ -4656,7 +4656,7 @@ mountAccountSecurity($("#settings-security"));
 const accountPlans = mountAccountPlans($("#settings-account-sheet"));
 mountSync($("#settings-account-sheet"), accountPlans.refresh);
 mountAccountStorage(accountPlans.actions, coverElement, reloadCloudLibrary);
-mountAccount(app, $(".shell"), $("#settings-account-footer"));
+mountAccount(app, $(".shell"), $("#settings-account-footer"), () => setView("library"));
 const cloudDownloads = new Map<string, Promise<StoredBook>>();
 function loadCloudBook(book: StoredBook): Promise<StoredBook> {
   const previous = cloudDownloads.get(book.id);
@@ -4835,7 +4835,7 @@ auth.subscribe((state) => {
     if (switchedAccount) setView("home");
     loadMoreCloud.hidden = true;
     const owner = state.ownerId;
-    if (state.status === "offline" && owner && view === "home") setView("library");
+    if ((state.status === "offline" || state.status === "local") && owner && view === "home") setView("library");
     void reloadCloudLibrary().catch(() => { if (auth.state.ownerId === owner) showToast(t("libraryOpenFailed")); });
   } else if (state.status === "authenticated") void reloadCloudLibrary();
   if (state.status === "authenticated") void resumeApprovedMigrations().then((resumed) => resumed ? reloadCloudLibrary() : undefined).catch((error: unknown) => showToast(errorMessage(error)));
