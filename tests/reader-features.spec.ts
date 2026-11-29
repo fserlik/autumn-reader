@@ -728,6 +728,33 @@ test("folder dialog only offers unassigned books and the folder being edited",as
   await expect(page.locator("#folder-book-results")).toHaveText("No hay libros sin asignar a una carpeta");
   await page.locator("#folder-cancel").click();
 });
+test("folder book checks keep their gutter and alignment as the list scrollbar changes",async({page})=>{
+  const cloud=await mockCloud(page);
+  for(let index=2;index<=20;index++){
+    const title=`Scroll Book ${String(index).padStart(2,"0")}`;
+    await cloud.addCloudBook(`scroll-book-${index}`,title,await epubFixture(`scroll-book-${index}`,title));
+  }
+  await page.goto("/");await login(page);await page.locator("#folder-new").click();
+  const metrics=()=>page.locator("#folder-book-results").evaluate(element=>{
+    const list=element as HTMLElement;
+    const checks=[...list.querySelectorAll<HTMLElement>(".folder-book-check")].map(check=>check.getBoundingClientRect());
+    const centers=checks.map(rect=>rect.x+rect.width/2);
+    const gutterEdge=list.getBoundingClientRect().left+list.clientLeft+list.clientWidth;
+    return {scrollHeight:list.scrollHeight,clientHeight:list.clientHeight,gutter:getComputedStyle(list).scrollbarGutter,
+      paddingInlineEnd:getComputedStyle(list).paddingInlineEnd,centers,gap:gutterEdge-checks.at(-1)!.right};
+  });
+  const overflow=await metrics();
+  expect(overflow.scrollHeight).toBeGreaterThan(overflow.clientHeight);
+  expect(overflow.gutter).toBe("stable");expect(overflow.paddingInlineEnd).toBe("4px");
+  expect(Math.max(...overflow.centers)-Math.min(...overflow.centers)).toBeLessThan(1);
+  expect(overflow.gap).toBeGreaterThanOrEqual(8);expect(overflow.gap).toBeLessThanOrEqual(12);
+  await page.locator("#folder-book-search").fill("Scroll Book 20");
+  await expect(page.locator(".folder-book-result")).toHaveCount(1);
+  const single=await metrics();
+  expect(single.scrollHeight).toBeLessThanOrEqual(single.clientHeight);
+  expect(single.centers[0]).toBeCloseTo(overflow.centers[0],0);
+  await page.locator("#folder-cancel").click();
+});
 test("named folder tiles support keyboard access, long names, safe text and both themes",async({page},info)=>{
   await mockCloud(page,true);await page.goto("/");await login(page);
   const names=["Filosofía","Ciencia ficción","Universidad","Lecturas pendientes","Historia","Poesía","Arte <img src=x>","Una carpeta con un nombre muy largo para organizar mis próximos libros de literatura y filosofía"];

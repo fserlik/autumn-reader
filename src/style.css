@@ -3440,7 +3440,8 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .folder-book-search>span{font-family:Georgia,serif;font-size:18px;line-height:1}
 .folder-book-search input{width:100%;min-width:0;padding:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:11px}
 .folder-book-search:focus-within{background:var(--surface)}
-.folder-book-results{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.folder-book-results{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-inline-end:4px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+@supports not (scrollbar-gutter:stable){.folder-book-results{overflow-y:scroll}}
 .folder-book-result{width:100%;min-height:48px;display:grid;grid-template-columns:31px minmax(0,1fr) 22px;align-items:center;gap:9px;padding:5px 2px;border:0;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:transparent;color:var(--ink);text-align:start;cursor:pointer;transition:background-color 120ms ease}
 .folder-book-result:hover{background:color-mix(in srgb,var(--surface-alt) 75%,transparent)}
 .folder-book-result:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
