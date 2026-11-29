@@ -11,6 +11,8 @@ export function saveLanguage(value: Language): void {
 
 const en = {
   pageTurnAnimation: "Page-turn animation",
+  interfaceAnimations: "Interface animations",
+  interfaceAnimationsHelp: "Animate section changes and interactive panels. Your system’s reduced-motion preference takes priority.",
   pageTurnAnimationHelp: "A gentle page movement in EPUB and PDF. Your system's reduced-motion preference takes priority.",
   animationOn: "On",
   animationOff: "Off",
@@ -203,6 +205,8 @@ type TranslationSet = Record<BaseKey, string>;
 
 const es: TranslationSet = {
   pageTurnAnimation: "Animación al pasar página",
+  interfaceAnimations: "Animaciones de interfaz",
+  interfaceAnimationsHelp: "Anima los cambios de sección y los paneles interactivos. Se respeta la opción de reducir movimiento del sistema.",
   pageTurnAnimationHelp: "Un movimiento suave en EPUB y PDF. Se respeta la opción de reducir movimiento del sistema.",
   animationOn: "Activada",
   animationOff: "Desactivada",
@@ -274,6 +278,8 @@ const es: TranslationSet = {
 
 const it: TranslationSet = {
   pageTurnAnimation: "Animazione cambio pagina",
+  interfaceAnimations: "Animazioni dell’interfaccia",
+  interfaceAnimationsHelp: "Anima i cambi di sezione e i pannelli interattivi. La preferenza di sistema per il movimento ridotto ha la priorità.",
   pageTurnAnimationHelp: "Un movimento leggero in EPUB e PDF. La preferenza di sistema per il movimento ridotto ha la priorità.",
   animationOn: "Attiva",
   animationOff: "Disattiva",
@@ -345,6 +351,8 @@ const it: TranslationSet = {
 
 const fr: TranslationSet = {
   pageTurnAnimation: "Animation du changement de page",
+  interfaceAnimations: "Animations de l’interface",
+  interfaceAnimationsHelp: "Anime les changements de section et les panneaux interactifs. La réduction des animations du système reste prioritaire.",
   pageTurnAnimationHelp: "Un mouvement discret en EPUB et PDF. La préférence système de réduction des mouvements reste prioritaire.",
   animationOn: "Activée",
   animationOff: "Désactivée",

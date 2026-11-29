@@ -309,6 +309,7 @@ app.innerHTML = `
             <div class="interface-settings-sheet">
               <div class="settings-group"><div class="settings-copy"><h3>${t("appearance")}</h3><p>${t("appearanceHelp")}</p></div><div class="theme-options" role="group" aria-label="${t("appTheme")}"><button type="button" data-theme-choice="light" class="theme-choice"><span class="theme-preview theme-light"></span>${t("light")}</button><button type="button" data-theme-choice="dark" class="theme-choice"><span class="theme-preview theme-dark"></span>${t("dark")}</button></div></div>
               <div class="settings-group"><div class="settings-copy"><h3>${t("noteStyle")}</h3><p>${t("noteStyleHelp")}</p></div><div class="note-style-options" role="group" aria-label="${t("noteStyleLabel")}"><button type="button" class="note-style-choice" data-note-style="highlight" aria-pressed="false"><span class="note-style-preview" aria-hidden="true">Aa</span><span>${t("noteStyleHighlight")}</span></button><button type="button" class="note-style-choice" data-note-style="underline" aria-pressed="false"><span class="note-style-preview" aria-hidden="true">Aa</span><span>${t("noteStyleUnderline")}</span></button><button type="button" class="note-style-choice" data-note-style="strikethrough" aria-pressed="false"><span class="note-style-preview" aria-hidden="true">Aa</span><span>${t("noteStyleStrikethrough")}</span></button><button type="button" class="note-style-choice" data-note-style="wavy" aria-pressed="false"><span class="note-style-preview" aria-hidden="true">Aa</span><span>${t("noteStyleWavy")}</span></button></div></div>
+              <div class="settings-group"><div class="settings-copy"><h3>${t("interfaceAnimations")}</h3><p id="interface-animations-help">${t("interfaceAnimationsHelp")}</p></div><label class="settings-switch"><input id="interface-animations" type="checkbox" aria-label="${t("interfaceAnimations")}" aria-describedby="interface-animations-help" /><span class="switch-track" aria-hidden="true"><span></span></span><span id="interface-animations-status"></span></label></div>
               <div class="settings-group"><div class="settings-copy"><h3>${t("pageTurnAnimation")}</h3><p id="page-turn-animation-help">${t("pageTurnAnimationHelp")}</p></div><label class="settings-switch"><input id="page-turn-animation" type="checkbox" aria-label="${t("pageTurnAnimation")}" aria-describedby="page-turn-animation-help" /><span class="switch-track" aria-hidden="true"><span></span></span><span id="page-turn-animation-status"></span></label></div>
               ${isAndroid ? `<div class="settings-group"><div class="settings-copy"><h3>${t("language")}</h3><p>${t("languageHelp")}</p></div><select id="app-language" aria-label="${t("languageLabel")}"><option value="en">English</option><option value="es">Español</option><option value="it">Italiano</option><option value="fr">Français</option></select></div>` : ""}
             </div>
@@ -514,6 +515,31 @@ const epubSwipeSelectionDocuments = new Set<Document>();
 const pageTurnAnimationKey = "autumn-page-turn-animation";
 let pageTurnAnimationEnabled = localStorage.getItem(pageTurnAnimationKey) !== "off";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const interfaceMotionKey = "autumn-interface-animations";
+let interfaceAnimationsEnabled = localStorage.getItem(interfaceMotionKey) !== "off";
+function applyInterfaceMotionPreference(): void {
+  document.documentElement.dataset.interfaceMotion = interfaceAnimationsEnabled && !reducedMotion.matches ? "on" : "off";
+}
+applyInterfaceMotionPreference();
+reducedMotion.addEventListener("change", applyInterfaceMotionPreference);
+let viewTransitionRevision = 0;
+function animateViewChange(active: HTMLElement | undefined, next: HTMLElement | undefined): void {
+  const revision = ++viewTransitionRevision;
+  const workspace = $<HTMLElement>(".workspace");
+  workspace.querySelectorAll(".view-motion-exit").forEach(element => element.remove());
+  if (!active || !next || document.documentElement.dataset.interfaceMotion !== "on") return;
+  const exit = active.cloneNode(true) as HTMLElement;
+  exit.classList.add("view-motion-exit");
+  exit.removeAttribute("id");
+  exit.setAttribute("aria-hidden", "true");
+  exit.inert = true;
+  active.hidden = true;
+  next.hidden = false;
+  workspace.append(exit);
+  const out = exit.animate([{ opacity: 1, transform: "translateX(0)" }, { opacity: 0, transform: "translateX(-10px)" }], { duration: 120, easing: "cubic-bezier(.23,1,.32,1)" });
+  next.animate([{ opacity: 0, transform: "translateX(12px)" }, { opacity: 1, transform: "translateX(0)" }], { duration: 180, easing: "cubic-bezier(.23,1,.32,1)" });
+  out.onfinish = () => { if (revision === viewTransitionRevision) exit.remove(); };
+}
 const animatePageTurn = (): boolean => pageTurnAnimationEnabled && !reducedMotion.matches;
 let globalPagePreferences = loadPagePreferences();
 let desktopGeneralPreferences = loadDesktopGeneralPreferences();
@@ -704,7 +730,11 @@ function setView(next: View): void {
   $<HTMLElement>(".workspace").dataset.view = next;
   positionToast();
   if (next === "home" || next === "library" || next === "profile") lastCollectionView = next;
-  for (const section of document.querySelectorAll<HTMLElement>(".view")) section.hidden = section.id !== `view-${next}`;
+  const sections = [...document.querySelectorAll<HTMLElement>(".view")];
+  const activeSection = sections.find(section => !section.hidden);
+  const nextSection = sections.find(section => section.id === `view-${next}`);
+  if (activeSection !== nextSection) animateViewChange(activeSection, nextSection);
+  for (const section of sections) section.hidden = section !== nextSection;
   $<HTMLButtonElement>("#import-button").hidden = next !== "library";
   if (next === "home") homeCarousel?.update();
   for (const button of document.querySelectorAll<HTMLButtonElement>(".nav-button")) {
@@ -4364,6 +4394,18 @@ const renderNoteStyleChoices = (): void => {
 renderNoteStyleChoices();
 for(const button of document.querySelectorAll<HTMLButtonElement>(".note-style-choice"))button.addEventListener("click",()=>{
   noteStyle=button.dataset.noteStyle as NoteStyle;localStorage.setItem(noteStyleKey,noteStyle);renderNoteStyleChoices();renderNoteMarkers();
+});
+const interfaceAnimationsInput = $<HTMLInputElement>("#interface-animations");
+const interfaceAnimationsStatus = $<HTMLElement>("#interface-animations-status");
+interfaceAnimationsInput.checked = interfaceAnimationsEnabled;
+const renderInterfaceAnimationsStatus = (): void => { interfaceAnimationsStatus.textContent = interfaceAnimationsEnabled && !reducedMotion.matches ? t("animationOn") : t("animationOff"); };
+renderInterfaceAnimationsStatus();
+reducedMotion.addEventListener("change", renderInterfaceAnimationsStatus);
+interfaceAnimationsInput.addEventListener("change", () => {
+  interfaceAnimationsEnabled = interfaceAnimationsInput.checked;
+  localStorage.setItem(interfaceMotionKey, interfaceAnimationsEnabled ? "on" : "off");
+  applyInterfaceMotionPreference();
+  renderInterfaceAnimationsStatus();
 });
 const pageTurnAnimationInput = $<HTMLInputElement>("#page-turn-animation");
 const pageTurnAnimationStatus = $<HTMLElement>("#page-turn-animation-status");
