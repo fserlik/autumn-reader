@@ -69,6 +69,34 @@ export const folders = {
       };
     });
   },
+  async moveMany(assignments: Array<{ book: StoredBook; folderId: string | null }>): Promise<void> {
+    const owner = auth.state.ownerId;
+    if (!owner || assignments.some(({ book }) => book.ownerId !== owner)) throw new Error(t("bookOtherAccount"));
+    if (!assignments.length) return;
+    const targetIds = [...new Set(assignments.map(item => item.folderId).filter((id): id is string => !!id))];
+    if (targetIds.length > 1) throw new Error(t("folderOtherAccount"));
+    await transaction(tx => {
+      const assignAll = (): void => {
+        const store = tx.objectStore("folder_memberships");
+        for (const { book, folderId } of assignments) {
+          const read = store.get(key(owner, book.id));
+          read.onsuccess = () => {
+            const old = read.result as LocalMembership | undefined;
+            queueMembership(tx, { id: key(owner, book.id), ownerId: owner, bookLocalId: book.id, cloudId: book.cloudId,
+              folderId, updatedAt: new Date(Math.max(Date.now(), Date.parse(old?.updatedAt ?? "") + 1 || 0)).toISOString() });
+          };
+        }
+      };
+      const folderId = targetIds[0];
+      if (!folderId) { assignAll(); return; }
+      const read = tx.objectStore("library_folders").get(folderId);
+      read.onsuccess = () => {
+        const folder = read.result as LibraryFolder | undefined;
+        if (!folder || folder.user_id !== owner || folder.deleted_at) { tx.abort(); return; }
+        assignAll();
+      };
+    });
+  },
   async move(book: StoredBook, folderId: string | null): Promise<void> {
     const owner = auth.state.ownerId;
     if (!owner || book.ownerId !== owner) throw new Error(t("bookOtherAccount"));

@@ -53,3 +53,16 @@ test("folder colour is durable offline, scoped to its owner and queued with rena
   await folders.save({ ...folder, color: null });
   expect((await folders.snapshot()).folders.find(row => row.id === folder.id)?.color).toBeNull();
 });
+test("bulk folder editing updates selected memberships in one operation without touching book files", async () => {
+  const folder = await folders.create("Reading list");
+  const first: StoredBook = { id: "first", ownerId: "owner-a", cloudId: "cloud-first", name: "First.epub", format: "epub", data: new Blob(["one"]), page: 4, cfi: null, fontSize: 100, addedAt: 1, lastOpenedAt: 1 };
+  const second: StoredBook = { ...first, id: "second", cloudId: "cloud-second", name: "Second.epub", data: new Blob(["two"]), page: 12 };
+  await localPut("books", first); await localPut("books", second);
+  await folders.moveMany([{ book: first, folderId: folder.id }, { book: second, folderId: folder.id }]);
+  expect((await folders.snapshot()).memberships.filter(member => [first.id, second.id].includes(member.bookLocalId)).map(member => member.folderId)).toEqual([folder.id, folder.id]);
+  await folders.moveMany([{ book: first, folderId: null }]);
+  expect((await folders.snapshot()).memberships.find(member => member.bookLocalId === first.id)?.folderId).toBeNull();
+  expect((await localGet<StoredBook>("books", first.id))?.page).toBe(4);
+  expect(await (await localGet<StoredBook>("books", second.id))?.data.text()).toBe("two");
+  expect((await queued("owner-a")).filter(operation => operation.entity === "folder_book" && ["cloud-first", "cloud-second"].includes(operation.bookId))).toHaveLength(2);
+});
