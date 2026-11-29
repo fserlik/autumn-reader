@@ -651,6 +651,11 @@ test("folder popup matches the approved layout and edits real memberships inline
   await expect(page.locator("#library-list .book-title")).toHaveCount(1);
   await page.locator("#folder-new").click();
   const dialog=page.locator("#folder-dialog");await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS("outline-style","none");
+  await expect(dialog).toHaveCSS("border-top-width","1px");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#folder-cancel")).toBeFocused();
+  await expect(page.locator("#folder-cancel")).toHaveCSS("outline-style","solid");
   await expect(page.locator("#folder-book-picker")).toHaveCount(0);
   await expect(page.locator(".folder-color-swatch")).toHaveCount(6);
   await expect(page.locator(".folder-custom-color")).toBeVisible();
