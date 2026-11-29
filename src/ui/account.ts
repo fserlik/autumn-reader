@@ -31,15 +31,13 @@ export function mountAccount(
   entry.className = "auth-entry";
   entry.setAttribute("aria-labelledby", "auth-heading");
   entry.innerHTML = `
-    <div class="auth-brand-area"><div class="auth-brand"><img src="${logoUrl}" alt="" /><span id="auth-brand-name">Autumn Reader</span></div></div>
-    <div class="auth-content"><div class="auth-card">
+    <div class="auth-layout">
+      <div class="auth-surfaces" aria-hidden="true"><span></span><span></span></div>
+      <div class="auth-brand-area"><div class="auth-brand"><img src="${logoUrl}" alt="" /><span id="auth-brand-name">Autumn Reader</span></div></div>
+      <div class="auth-content"><div class="auth-card">
       <h1 id="auth-heading" tabindex="-1"></h1>
       <p id="auth-description" class="auth-explanation" hidden></p>
       <p id="account-state" role="status" aria-live="polite" hidden></p>
-      <div id="auth-welcome-actions" class="auth-welcome-actions">
-        <button id="auth-start-login" class="auth-primary" type="button">${t("authSignIn")}</button>
-        <button id="auth-start-offline" class="auth-secondary" type="button">${t("authContinueOffline")}</button>
-      </div>
       <form id="account-form" class="cloud-form" hidden>
         <label id="auth-username-label" hidden>${t("username")}<input name="username" autocomplete="username" minlength="3" maxlength="30" pattern="[a-z0-9_]{3,30}" autocapitalize="none" spellcheck="false" required disabled /><small>${t("authUsernameHelp")}</small></label>
         <label>${t("authEmail")}<input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
@@ -71,7 +69,12 @@ export function mountAccount(
       <button id="auth-complete" class="auth-primary" type="button" hidden>${t("authOpenLibrary")}</button>
       <button id="auth-back" class="auth-link auth-back" type="button" hidden>${t("authBack")}</button>
       <p id="account-message" role="status" aria-live="polite"></p>
-    </div></div>
+      </div></div>
+      <div id="auth-welcome-actions" class="auth-welcome-actions">
+        <button id="auth-start-login" class="auth-primary" type="button">${t("authSignIn")}</button>
+        <button id="auth-start-offline" class="auth-secondary" type="button">${t("authContinueOffline")}</button>
+      </div>
+    </div>
     <dialog id="auth-offline-confirm" class="auth-confirm-dialog" aria-labelledby="auth-offline-title">
       <h2 id="auth-offline-title">${t("authOfflineWarning")}</h2>
       <div class="auth-dialog-actions"><button id="auth-offline-back" class="auth-secondary" type="button">${t("back")}</button><button id="auth-offline-continue" class="auth-primary" type="button">${t("authContinue")}</button></div>
@@ -105,6 +108,129 @@ export function mountAccount(
   const message = (text: string): void => {
     find("#account-message").textContent = text;
   };
+  const moveEase = "cubic-bezier(.77,0,.175,1)";
+  const enterEase = "cubic-bezier(.23,1,.32,1)";
+  let motionRun = 0;
+  let activeAnimations: Animation[] = [];
+  const shared = (from: string, to: string): boolean =>
+    (from === "welcome" && to === "login") || (from === "login" && to === "welcome");
+
+  function formElements(): HTMLElement[] {
+    const card = find<HTMLElement>(".auth-card");
+    return [
+      card.querySelector<HTMLElement>("#auth-heading"),
+      ...card.querySelectorAll<HTMLElement>("#account-form > label:not([hidden])"),
+      card.querySelector<HTMLElement>("#auth-recover"),
+      card.querySelector<HTMLElement>("#auth-submit"),
+      card.querySelector<HTMLElement>("#auth-google-block"),
+      card.querySelector<HTMLElement>("#auth-switch-note"),
+    ].filter((element): element is HTMLElement => element !== null && !element.hidden);
+  }
+
+  function cancelMotion(): void {
+    activeAnimations.forEach(animation => animation.cancel());
+    activeAnimations = [];
+  }
+
+  function flip(element: HTMLElement, first: DOMRect, duration: number, lift = 0): void {
+    const last = element.getBoundingClientRect();
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    const sx = first.width / last.width;
+    const sy = first.height / last.height;
+    if (Math.abs(dx) < .5 && Math.abs(dy) < .5 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) return;
+    // The reverse path arcs above the name while the brand changes from inline to stacked.
+    const keyframes: Keyframe[] = lift
+      ? Array.from({ length: 11 }, (_, index) => {
+        const progress = index / 10;
+        const arch = Math.sin(Math.PI * progress) ** 2;
+        return {
+          offset: progress,
+          transform: `translate(${dx * (1 - progress)}px,${dy * (1 - progress) - lift * arch}px) scale(${1 + (sx - 1) * (1 - progress)},${1 + (sy - 1) * (1 - progress)})`,
+        };
+      })
+      : [{ transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})` }, { transform: "none" }];
+    activeAnimations.push(element.animate(keyframes, { duration, easing: moveEase }));
+  }
+
+  function pinActions(): void {
+    const actions = find<HTMLElement>("#auth-welcome-actions");
+    const box = find<HTMLElement>(".auth-layout").getBoundingClientRect();
+    const rect = actions.getBoundingClientRect();
+    actions.style.position = "absolute";
+    actions.style.left = `${rect.left - box.left}px`;
+    actions.style.top = `${rect.top - box.top}px`;
+    actions.style.width = `${rect.width}px`;
+    actions.style.marginTop = "0";
+  }
+
+  function clearActionPin(): void {
+    find<HTMLElement>("#auth-welcome-actions").removeAttribute("style");
+  }
+
+  function pinContent(): void {
+    const content = find<HTMLElement>(".auth-content");
+    const box = find<HTMLElement>(".auth-layout").getBoundingClientRect();
+    const rect = content.getBoundingClientRect();
+    content.style.position = "absolute";
+    content.style.left = `${rect.left - box.left}px`;
+    content.style.top = `${rect.top - box.top}px`;
+    content.style.width = `${rect.width}px`;
+    content.style.height = `${rect.height}px`;
+  }
+
+  function clearContentPin(): void {
+    const content = find<HTMLElement>(".auth-content");
+    for (const property of ["position", "left", "top", "width", "height"] as const) content.style[property] = "";
+  }
+
+  function animateLayout(
+    next: string,
+    firstLogo: DOMRect,
+    firstName: DOMRect,
+    previous: { element: HTMLElement; opacity: string; transform: string }[],
+    run: number,
+    retargeting: boolean,
+  ): void {
+    const content = find<HTMLElement>(".auth-content");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    content.style.visibility = "visible";
+    if (reduced) {
+      if (next === "welcome") { content.style.visibility = "hidden"; clearContentPin(); }
+      focusMode(next);
+      return;
+    }
+    const mobile = window.matchMedia("(max-width: 780px)").matches;
+    const duration = mobile ? 420 : 560;
+    flip(find<HTMLImageElement>(".auth-brand img"), firstLogo, mobile ? 420 : 480, next === "welcome" ? (mobile ? 30 : 60) : 0);
+    flip(find<HTMLElement>("#auth-brand-name"), firstName, duration);
+    const distance = mobile ? 8 : 14;
+    const headingDelay = mobile ? 220 : 260;
+    previous.forEach(({ element, opacity, transform }, index) => {
+      const entering = next === "login";
+      const startOpacity = entering && !retargeting ? "0" : opacity;
+      const startTransform = entering && !retargeting ? `translate${mobile ? "Y" : "X"}(${distance}px)` : transform;
+      const endTransform = entering ? "none" : `translate${mobile ? "Y" : "X"}(${distance}px)`;
+      const delay = entering ? headingDelay + Math.min(index, 5) * (mobile ? 20 : 26) : 0;
+      activeAnimations.push(element.animate([
+        { opacity: startOpacity, transform: startTransform },
+        { opacity: entering ? "1" : "0", transform: endTransform },
+      ], { duration: entering ? (mobile ? 200 : 220) : 180, delay, easing: enterEase, fill: "both" }));
+    });
+    const currentAnimations = [...activeAnimations];
+    void Promise.all(currentAnimations.map(animation => animation.finished.catch(() => undefined))).then(() => {
+      if (run !== motionRun) return;
+      if (next === "welcome") { content.style.visibility = "hidden"; clearContentPin(); }
+      else clearActionPin();
+      cancelMotion();
+      focusMode(next);
+    });
+  }
+
+  function focusMode(next: string): void {
+    if (next === "welcome") find<HTMLButtonElement>("#auth-start-login").focus({ preventScroll: true });
+    else find<HTMLElement>("#auth-heading").focus({ preventScroll: true });
+  }
 
   function pendingEmail(): string {
     return localStorage.getItem(pendingEmailKey)?.trim() ?? "";
@@ -206,15 +332,34 @@ export function mountAccount(
       (state.status === "offline" || !connectivity.usable || enteredOwner === state.ownerId);
     const open = state.status !== "loading" && !state.recovery && !busy && mode !== "done" &&
       (state.status === "authenticated" || state.status === "local" || canReadCached);
-    entry.hidden = open;
-    shell.hidden = !open;
-    if (open && state.ownerId) enteredOwner = state.ownerId;
     const loading = state.status === "loading";
     const activeMode = loading ? "loading" : state.recovery ? "reset" : mode;
     const previousMode = entry.dataset.mode;
+    const modeChanged = previousMode !== activeMode;
+    const sharedChange = Boolean(previousMode && shared(previousMode, activeMode) && !entry.hidden && !open);
+    const firstLogo = sharedChange ? find<HTMLImageElement>(".auth-brand img").getBoundingClientRect() : null;
+    const firstName = sharedChange ? find<HTMLElement>("#auth-brand-name").getBoundingClientRect() : null;
+    const previous = sharedChange ? formElements().map(element => ({
+      element,
+      opacity: getComputedStyle(element).opacity,
+      transform: getComputedStyle(element).transform,
+    })) : [];
+    const retargeting = activeAnimations.length > 0;
+    if (modeChanged || open) {
+      ++motionRun;
+      cancelMotion();
+      find<HTMLElement>(".auth-card").getAnimations().forEach(animation => animation.cancel());
+      if (sharedChange && previousMode === "welcome") pinActions();
+      if (sharedChange && previousMode === "login") pinContent();
+      if (activeMode === "welcome" || !sharedChange) clearActionPin();
+      if (activeMode !== "welcome" || !sharedChange) clearContentPin();
+    }
+    entry.hidden = open;
+    shell.hidden = !open;
+    if (open && state.ownerId) enteredOwner = state.ownerId;
     entry.dataset.mode = activeMode;
     entry.setAttribute("aria-labelledby", activeMode === "welcome" ? "auth-brand-name" : "auth-heading");
-    if (previousMode && previousMode !== activeMode && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (previousMode && modeChanged && !sharedChange && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const card = find(".auth-card");
       card.getAnimations().forEach(animation => animation.cancel());
       card.animate([
@@ -223,9 +368,9 @@ export function mountAccount(
       ], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
     }
     const heading = find("#auth-heading");
-    heading.hidden = mode === "welcome" && !loading && !state.recovery;
+    heading.hidden = false;
     heading.textContent = loading ? t("authOpening") : state.recovery ? t("authChoosePassword") : {
-      welcome: "", login: t("authSignIn"), register: t("authCreateAccount"),
+      welcome: t("authSignIn"), login: t("authSignIn"), register: t("authCreateAccount"),
       recover: t("authRecoverPassword"), verify: t("authCheckEmail"), done: t("authEmailVerified"),
     }[mode];
     const description = find("#auth-description");
@@ -239,22 +384,22 @@ export function mountAccount(
         ? t("authOfflineAccess") : state.status === "expired" && mode !== "welcome"
           ? t("authExpired") : "";
     accountState.hidden = !accountState.textContent;
-    find("#auth-welcome-actions").hidden = loading || state.recovery || mode !== "welcome";
-    form.hidden = loading || state.recovery || mode === "welcome" || mode === "verify" || mode === "done";
+    find("#auth-welcome-actions").hidden = loading || state.recovery;
+    form.hidden = loading || state.recovery || mode === "verify" || mode === "done";
     tokenForm.hidden = loading || state.recovery || mode !== "verify";
     passwordForm.hidden = !state.recovery;
     find("#auth-complete").hidden = loading || state.recovery || mode !== "done";
     find("#auth-complete").textContent = state.status === "authenticated" ? t("authOpenLibrary") : t("authSignIn");
-    find("#auth-google-block").hidden = loading || state.recovery || mode !== "login";
-    find("#auth-switch-note").hidden = loading || state.recovery || (mode !== "login" && mode !== "register");
+    find("#auth-google-block").hidden = loading || state.recovery || (mode !== "welcome" && mode !== "login");
+    find("#auth-switch-note").hidden = loading || state.recovery || (mode !== "welcome" && mode !== "login" && mode !== "register");
     find("#auth-switch-copy").textContent = mode === "register" ? t("authHasAccount") : t("authNoAccount");
-    find("#auth-register-tab").hidden = mode !== "login";
+    find("#auth-register-tab").hidden = mode !== "welcome" && mode !== "login";
     find("#auth-login-tab").hidden = mode !== "register";
     find("#auth-password-label").hidden = mode === "recover";
     find("#auth-username-label").hidden = mode !== "register";
     password.autocomplete = mode === "register" ? "new-password" : "current-password";
     find("#auth-submit").textContent = mode === "register" ? t("authCreateAccount") : mode === "recover" ? t("authSendCode") : t("authSignIn");
-    find("#auth-recover").hidden = mode !== "login";
+    find("#auth-recover").hidden = mode !== "welcome" && mode !== "login";
     find("#auth-back").hidden = loading || state.recovery || (mode !== "verify" && mode !== "recover");
     entry.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((control) => {
       control.disabled = busy || loading || (!cloudConfigured && ![
@@ -269,7 +414,25 @@ export function mountAccount(
     logout.textContent = state.status === "local" ? t("authSignIn") : t("authLogout");
     logout.disabled = busy || loading;
     updateResendUi(state);
-    if (previousMode && previousMode !== activeMode && activeMode !== "welcome" && activeMode !== "loading") heading.focus();
+    const content = find<HTMLElement>(".auth-content");
+    const actions = find<HTMLElement>("#auth-welcome-actions");
+    const brand = find<HTMLElement>(".auth-brand");
+    content.inert = activeMode === "welcome";
+    content.setAttribute("aria-hidden", String(activeMode === "welcome"));
+    actions.inert = activeMode !== "welcome";
+    actions.setAttribute("aria-hidden", String(activeMode !== "welcome"));
+    if (activeMode === "login") {
+      brand.setAttribute("role", "button");
+      brand.setAttribute("aria-label", t("back"));
+      brand.tabIndex = 0;
+    } else {
+      brand.removeAttribute("role");
+      brand.removeAttribute("aria-label");
+      brand.removeAttribute("tabindex");
+    }
+    if (sharedChange && firstLogo && firstName) animateLayout(activeMode, firstLogo, firstName, previous, motionRun, retargeting);
+    else if (modeChanged || !previousMode || open) content.style.visibility = activeMode === "welcome" ? "hidden" : "visible";
+    if (previousMode && modeChanged && !sharedChange && activeMode !== "welcome" && activeMode !== "loading") heading.focus();
   }
   async function run(action: () => Promise<void>): Promise<void> {
     if (busy) return;
@@ -295,6 +458,18 @@ export function mountAccount(
     render(auth.state);
   }
   const offlineDialog = find<HTMLDialogElement>("#auth-offline-confirm");
+  const brand = find<HTMLElement>(".auth-brand");
+  brand.addEventListener("click", () => { if (mode === "login") select("welcome"); });
+  brand.addEventListener("keydown", event => {
+    if (mode !== "login" || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    select("welcome");
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || mode !== "login" || entry.hidden || offlineDialog.open) return;
+    event.preventDefault();
+    select("welcome");
+  });
   find("#auth-start-login").addEventListener("click", () => select("login"));
   find("#auth-start-offline").addEventListener("click", () => offlineDialog.showModal());
   find("#auth-offline-back").addEventListener("click", () => offlineDialog.close());
@@ -425,4 +600,12 @@ export function mountAccount(
   });
   window.addEventListener("online", () => render(auth.state));
   window.addEventListener("offline", () => render(auth.state));
+  window.addEventListener("resize", () => {
+    if (!activeAnimations.length) return;
+    ++motionRun;
+    cancelMotion();
+    clearActionPin();
+    clearContentPin();
+    find<HTMLElement>(".auth-content").style.visibility = entry.dataset.mode === "welcome" ? "hidden" : "visible";
+  });
 }

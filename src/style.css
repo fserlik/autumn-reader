@@ -88,11 +88,15 @@ html.windows-desktop .app-titlebar {
 html.windows-desktop .shell { height: calc(100vh - 34px); }
 html.windows-desktop .auth-entry { min-height: calc(100dvh - 34px); }
 html.windows-desktop body:has(.auth-entry:not([hidden])) { overflow-y: auto; }
-.auth-entry { display: grid; grid-template-columns: minmax(0,45%) minmax(0,55%); min-height: 100dvh; background: var(--surface); color: var(--ink); }
+.auth-entry { min-height: 100dvh; overflow-x: clip; background: var(--bg); color: var(--ink); }
 .auth-entry[hidden] { display: none; }
 .auth-entry [hidden] { display: none !important; }
-.auth-brand-area { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 56px 32px; background: var(--bg); }
+.auth-layout { position: relative; }
+.auth-layout .auth-brand img,.auth-layout #auth-brand-name { transform-origin: top left; }
+.auth-brand-area { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 56px 32px; background: transparent; }
 .auth-brand { display: flex; align-items: center; gap: 14px; color: var(--ink); font: 400 41px/1.05 Georgia,"Times New Roman",serif; letter-spacing: -.055em; white-space: nowrap; }
+.auth-brand[role="button"] { cursor: pointer; }
+.auth-brand[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 8px; }
 .auth-brand img { width: 68px; height: 68px; object-fit: contain; }
 .auth-content { display: flex; align-items: center; min-width: 0; padding: 56px 48px 56px 62px; }
 .auth-card { width: min(380px,100%); }
@@ -136,17 +140,37 @@ html.windows-desktop body:has(.auth-entry:not([hidden])) { overflow-y: auto; }
     width: min(1100px,calc(100% - 64px));
     min-height: min(740px,calc(100dvh - 64px));
     margin: max(32px,calc((100dvh - 740px)/2)) auto;
-    grid-template-columns: minmax(0,46%) minmax(0,54%);
-    border: 1px solid var(--line);
   }
   html.windows-desktop .auth-entry {
     min-height: min(740px,calc(100dvh - 98px));
     margin-block: max(32px,calc((100dvh - 34px - 740px)/2));
   }
+  .auth-layout {
+    display: grid;
+    grid-template-columns: minmax(0,46%) minmax(0,54%);
+    width: 100%;
+    min-height: inherit;
+    padding: 1px;
+  }
+  .auth-surfaces {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: grid;
+    grid-template-columns: minmax(0,46%) minmax(0,54%);
+    border: 1px solid var(--line);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 520ms cubic-bezier(.23,1,.32,1);
+  }
+  .auth-surfaces span:first-child { background: var(--bg); }
+  .auth-surfaces span:last-child { background: var(--surface); }
+  .auth-entry:not([data-mode="welcome"]) .auth-surfaces { opacity: 1; }
+  .auth-layout > .auth-brand-area,.auth-layout > .auth-content,.auth-layout > .auth-welcome-actions { position: relative; z-index: 1; }
   .auth-brand-area { padding: 56px 32px; }
   .auth-brand { gap: 18px; font-size: 50px; }
   .auth-brand img { width: 88px; height: 88px; }
-  .auth-content { justify-content: center; padding: 56px 48px; }
+  .auth-layout > .auth-content { grid-column: 2; justify-content: center; padding: 56px 48px; }
   .auth-card,.auth-entry[data-mode="welcome"] .auth-card { width: min(430px,100%); }
   .auth-card h1 { margin-bottom: 32px; font-size: 40px; }
   .auth-entry .cloud-form { gap: 20px; }
@@ -155,7 +179,22 @@ html.windows-desktop body:has(.auth-entry:not([hidden])) { overflow-y: auto; }
   .auth-entry .cloud-form input { min-height: 56px; padding: 12px 15px; font-size: 16px; }
   .auth-entry .auth-primary,.auth-entry .auth-secondary,.auth-entry .auth-google-button { min-height: 56px; font-size: 15px; }
   .auth-entry .auth-link { font-size: 14px; }
-  .auth-welcome-actions { width: 100%; gap: 14px; }
+  .auth-layout > .auth-welcome-actions {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: min(430px,100%);
+    gap: 14px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px);
+    transition: opacity 180ms cubic-bezier(.23,1,.32,1),transform 180ms cubic-bezier(.23,1,.32,1);
+  }
+  .auth-entry[data-mode="welcome"] .auth-layout { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .auth-entry[data-mode="welcome"] .auth-brand-area { flex: none; padding: 0; }
+  .auth-entry[data-mode="welcome"] .auth-brand { flex-direction: column; gap: 20px; font-size: 50px; text-align: center; white-space: normal; }
+  .auth-entry[data-mode="welcome"] .auth-content { position: absolute; inset: 0 0 0 46%; width: 54%; }
+  .auth-entry[data-mode="welcome"] .auth-welcome-actions { position: relative; width: min(430px,100%); margin-top: 56px; opacity: 1; pointer-events: auto; transform: translateY(0); }
   .auth-switch-note { margin-top: 32px; font-size: 14px; }
   .auth-code-destination { font-size: 13px; }
   .auth-code-destination strong { font-size: 19px; }
@@ -164,10 +203,11 @@ html.windows-desktop body:has(.auth-entry:not([hidden])) { overflow-y: auto; }
 @media (min-width: 781px) and (max-width: 1050px) {
   .auth-brand { gap: 14px; font-size: 36px; }
   .auth-brand img { width: 68px; height: 68px; }
-  .auth-brand-area { padding-inline: 24px; }
-  .auth-content { padding-inline: 32px; }
+  .auth-layout > .auth-brand-area { padding-inline: 24px; }
+  .auth-layout > .auth-content { padding-inline: 32px; }
   .auth-card,.auth-entry[data-mode="welcome"] .auth-card { width: min(400px,100%); }
   .auth-card h1 { font-size: 36px; }
+  .auth-entry[data-mode="welcome"] .auth-brand { gap: 20px; font-size: 50px; }
 }
 .auth-confirm-dialog { width: min(440px,calc(100% - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 4px; padding: 32px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px #170e1038; animation: auth-enter .18s cubic-bezier(.22,1,.36,1) both; }
 .auth-confirm-dialog::backdrop { background: #1d1115a8; }
@@ -177,23 +217,28 @@ html.windows-desktop body:has(.auth-entry:not([hidden])) { overflow-y: auto; }
 .account-settings { padding: 20px 24px; }
 @keyframes auth-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 780px) {
-  .auth-entry { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 56px; padding: calc(88px + env(safe-area-inset-top,0px)) 28px max(36px,env(safe-area-inset-bottom,0px)); background: var(--bg); }
-  html.android-app .auth-entry { padding-top: calc(88px + max(32px,env(safe-area-inset-top,0px))); }
-  .auth-entry[data-mode="welcome"] { justify-content: center; gap: 56px; padding-top: max(32px,env(safe-area-inset-top,0px)); padding-bottom: max(72px,env(safe-area-inset-bottom,0px)); }
-  .auth-brand-area { padding: 0; background: transparent; }
+  .auth-entry { display: block; width: 100%; min-height: 100dvh; margin: 0; padding: 0; }
+  .auth-layout { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 56px; min-height: 100dvh; padding: calc(88px + env(safe-area-inset-top,0px)) 28px max(36px,env(safe-area-inset-bottom,0px)); }
+  html.android-app .auth-layout { padding-top: calc(88px + max(32px,env(safe-area-inset-top,0px))); }
+  .auth-surfaces { display: none; }
+  .auth-layout > .auth-brand-area { flex: none; padding: 0; }
   .auth-brand { font-size: 36px; }
   .auth-brand img { width: 58px; height: 58px; }
   .auth-entry[data-mode="welcome"] .auth-brand { flex-direction: column; gap: 18px; font-size: 35px; text-align: center; }
   .auth-entry[data-mode="welcome"] .auth-brand img { width: 75px; height: 75px; }
-  .auth-content { width: min(380px,100%); padding: 0; }
+  .auth-layout > .auth-content { width: min(380px,100%); padding: 0; }
   .auth-card { width: 100%; }
-  .auth-entry[data-mode="welcome"] .auth-content { width: min(320px,100%); }
+  .auth-layout > .auth-welcome-actions { position: absolute; width: min(320px,calc(100% - 56px)); opacity: 0; pointer-events: none; transform: translateY(-4px); transition: opacity 160ms cubic-bezier(.23,1,.32,1),transform 160ms cubic-bezier(.23,1,.32,1); }
+  .auth-entry[data-mode="welcome"] .auth-layout { justify-content: center; gap: 56px; padding-top: max(32px,env(safe-area-inset-top,0px)); padding-bottom: max(72px,env(safe-area-inset-bottom,0px)); }
+  html.android-app .auth-entry[data-mode="welcome"] .auth-layout { padding-top: calc(88px + max(32px,env(safe-area-inset-top,0px))); }
+  .auth-entry[data-mode="welcome"] .auth-content { position: absolute; inset: 0 auto auto 0; }
+  .auth-entry[data-mode="welcome"] .auth-welcome-actions { position: relative; width: min(320px,100%); opacity: 1; pointer-events: auto; transform: translateY(0); }
   .auth-card h1 { font-size: 30px; }
   .auth-entry .cloud-form { gap: 16px; }
 }
 @media (max-width: 420px) { .auth-brand { font-size: 30px; } .auth-brand img { width: 52px; height: 52px; } }
-@media (max-height: 650px) and (max-width: 780px) { .auth-entry { gap: 32px; padding-top: calc(32px + env(safe-area-inset-top,0px)); } html.android-app .auth-entry { padding-top: calc(32px + max(32px,env(safe-area-inset-top,0px))); } }
-@media (prefers-reduced-motion: reduce) { .auth-card,.auth-confirm-dialog { animation: none; } .auth-entry .auth-primary,.auth-entry .auth-secondary,.auth-entry .auth-google-button { transition: none; } }
+@media (max-height: 650px) and (max-width: 780px) { .auth-layout { gap: 32px; padding-top: calc(32px + env(safe-area-inset-top,0px)); } html.android-app .auth-layout,html.android-app .auth-entry[data-mode="welcome"] .auth-layout { padding-top: calc(32px + max(32px,env(safe-area-inset-top,0px))); } }
+@media (prefers-reduced-motion: reduce) { .auth-card,.auth-confirm-dialog { animation: none; } .auth-content,.auth-card,.auth-brand img,#auth-brand-name { transition-property: none; } .auth-entry .auth-primary,.auth-entry .auth-secondary,.auth-entry .auth-google-button { transition: none; } .auth-surfaces { transition-duration: 120ms; } .auth-layout > .auth-welcome-actions { transition: opacity 120ms cubic-bezier(.23,1,.32,1); } }
 
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100vh; min-height: 540px; overflow: hidden; }
 html.android-app { background: #351b1f; }
