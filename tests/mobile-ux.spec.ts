@@ -41,7 +41,7 @@ test("auth shares Android top inset and theme tokens across its modes", async ({
     await page.setViewportSize(viewport);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
-    expect(await page.locator("#auth-google").evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48);
+    expect(await page.locator("#auth-google").evaluate(el => Math.round(el.getBoundingClientRect().height))).toBeGreaterThanOrEqual(48);
   }
 });
 

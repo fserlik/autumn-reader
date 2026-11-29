@@ -57,6 +57,81 @@ test("approved auth layouts remain usable in both themes", async ({ page }, info
   await capture("done");
 });
 
+test("desktop auth panels keep the approved 1100 px container and 430 px form", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  await mockCloud(page, true);
+  await page.goto("/");
+  const proportions = async () => {
+    const sizes = await page.evaluate(() => {
+      const width = (selector: string) => Math.round(document.querySelector(selector)!.getBoundingClientRect().width);
+      return {
+        container: width("#auth-entry"),
+        form: width("#auth-entry .auth-card"),
+        logo: width("#auth-entry .auth-brand img"),
+      };
+    });
+    expect(sizes).toEqual({ container: 1100, form: 430, logo: 88 });
+  };
+  await proportions();
+  await page.locator("#auth-start-login").click();
+  await proportions();
+  await expect(page.locator("#auth-submit")).toHaveCSS("min-height", "56px");
+  await page.locator("#auth-register-tab").click();
+  await proportions();
+  await page.locator("#auth-login-tab").click();
+  await page.locator("#auth-recover").click();
+  await proportions();
+  await page.locator("#auth-back").click();
+  await page.locator("#auth-register-tab").click();
+  await page.locator('#account-form [name="username"]').fill("autumn_user");
+  await page.locator('#account-form [name="email"]').fill("a@example.org");
+  await page.locator('#account-form [name="password"]').fill("test-password");
+  await page.locator("#auth-submit").click();
+  await expect(page.locator("#email-token-form")).toBeVisible();
+  await proportions();
+  await page.locator('#email-token-form [name="token"]').fill("123456");
+  await page.locator('#email-token-form button[type="submit"]').click();
+  await expect(page.locator("#auth-heading")).toHaveText("Correo verificado");
+  await proportions();
+});
+
+test("desktop proportions adapt across supported languages and themes", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  await mockCloud(page, true);
+  for (const locale of ["en", "es", "it", "fr"]) {
+    await page.addInitScript(value => localStorage.setItem("autumn-language", value), locale);
+    await page.goto("/");
+    await page.locator("#auth-start-login").click();
+    for (const theme of ["light", "dark"] as const) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      for (const width of [781, 960, 1200, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const geometry = await page.evaluate(() => {
+          const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+          const entry = box("#auth-entry");
+          const brandArea = box("#auth-entry .auth-brand-area");
+          const brand = box("#auth-entry .auth-brand");
+          const content = box("#auth-entry .auth-content");
+          const card = box("#auth-entry .auth-card");
+          return {
+            container: Math.round(entry.width),
+            form: Math.round(card.width),
+            brandFits: brand.left >= brandArea.left && brand.right <= brandArea.right,
+            formFits: card.left >= content.left && card.right <= content.right,
+            pageFits: document.documentElement.scrollWidth <= innerWidth,
+          };
+        });
+        expect(geometry.container).toBe(Math.min(1100, width - 64));
+        if (width >= 960) expect(geometry.form).toBe(width >= 1051 ? 430 : 400);
+        else expect(geometry.form).toBeGreaterThanOrEqual(300);
+        expect(geometry.brandFits, `${locale} ${theme} ${width}: logo`).toBe(true);
+        expect(geometry.formFits, `${locale} ${theme} ${width}: form`).toBe(true);
+        expect(geometry.pageFits, `${locale} ${theme} ${width}: page`).toBe(true);
+      }
+    }
+  }
+});
+
 test("auth navigation and long translations fit compact Android viewports", async ({ page }, info) => {
   test.skip(info.project.name !== "android");
   await mockCloud(page, true);
