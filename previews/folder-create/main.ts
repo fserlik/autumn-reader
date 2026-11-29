@@ -1,30 +1,184 @@
 import leaf from "../../src/assets/autumn-leaf.png";
 import "./style.css";
-type Lang="es"|"en"|"it"|"fr";
-const words={
-es:{preview:"Crear carpeta",name:"Nombre de la carpeta",placeholder:"Ej. Novelas históricas",count:"libros seleccionados",addBooks:"Añadir libros",search:"Buscar por título o autor",selected:"Libros seleccionados",choose:"Seleccionar libros",done:"Listo",create:"Crear carpeta",cancel:"Cancelar",custom:"Color personalizado",empty:"Ningún libro seleccionado",remove:"Quitar",created:"Carpeta creada",find:"Biblioteca",theme:"Tema",language:"Idioma",searchEmpty:"No hay libros que coincidan",close:"Cerrar",sample:"Vista previa"},
-en:{preview:"Create folder",name:"Folder name",placeholder:"e.g. Historical novels",count:"books selected",addBooks:"Add books",search:"Search by title or author",selected:"Selected books",choose:"Select books",done:"Done",create:"Create folder",cancel:"Cancel",custom:"Custom color",empty:"No books selected",remove:"Remove",created:"Folder created",find:"Library",theme:"Theme",language:"Language",searchEmpty:"No matching books",close:"Close",sample:"Preview"},
-it:{preview:"Crea cartella",name:"Nome della cartella",placeholder:"Es. Romanzi storici",count:"libri selezionati",addBooks:"Aggiungi libri",search:"Cerca per titolo o autore",selected:"Libri selezionati",choose:"Seleziona libri",done:"Fatto",create:"Crea cartella",cancel:"Annulla",custom:"Colore personalizzato",empty:"Nessun libro selezionato",remove:"Rimuovi",created:"Cartella creata",find:"Biblioteca",theme:"Tema",language:"Lingua",searchEmpty:"Nessun libro corrispondente",close:"Chiudi",sample:"Anteprima"},
-fr:{preview:"Créer un dossier",name:"Nom du dossier",placeholder:"Ex. Romans historiques",count:"livres sélectionnés",addBooks:"Ajouter des livres",search:"Rechercher par titre ou auteur",selected:"Livres sélectionnés",choose:"Sélectionner des livres",done:"Terminé",create:"Créer le dossier",cancel:"Annuler",custom:"Couleur personnalisée",empty:"Aucun livre sélectionné",remove:"Retirer",created:"Dossier créé",find:"Bibliothèque",theme:"Thème",language:"Langue",searchEmpty:"Aucun livre correspondant",close:"Fermer",sample:"Aperçu"}}
-const books=[
-{id:"b1",title:"El jardín secreto",author:"Frances Hodgson Burnett",cover:"#6d7b56",cover2:"#d3c6a4"},
-{id:"b2",title:"Cien años de soledad",author:"Gabriel García Márquez",cover:"#8e463c",cover2:"#dba45f"},
-{id:"b3",title:"Mujercitas",author:"Louisa May Alcott",cover:"#465c68",cover2:"#d4c8ad"},
-{id:"b4",title:"Orgullo y prejuicio",author:"Jane Austen",cover:"#9c7144",cover2:"#e0c79d"},
-{id:"b5",title:"La casa de los espíritus",author:"Isabel Allende",cover:"#68465e",cover2:"#d9b6a5"},
-{id:"b6",title:"El nombre de la rosa",author:"Umberto Eco",cover:"#59674d",cover2:"#cdbb8e"}];
-const colors=["#327d70","#ad493e","#535152","#876a1b","#795199","#657b36","#a35929","#3c7197"];
-const folderDrawing=`<svg class="folder-drawing" viewBox="0 0 240 190" aria-hidden="true"><path class="folder-back" d="M12 53V36Q12 21 28 21H130V20Q130 7 144 7H187Q201 7 201 21H211Q228 21 228 39V163Q228 180 211 180H29Q12 180 12 164Z"/><path class="folder-inner" d="M26 76V56Q26 42 41 42H130Q130 30 143 30H191Q205 30 205 42H211Q224 42 224 58V163H26Z"/><path class="folder-paper" d="M34 65H210Q222 65 220 78L207 165H25L24 80Q23 65 34 65Z"/><path class="folder-front" d="M31 60H218Q237 60 233 80L216 163Q213 180 195 180H25Q6 180 10 160L21 76Q24 60 31 60Z"/><path class="folder-glint" d="M23 55Q20 30 47 27Q29 37 23 55ZM25 85Q27 65 51 65Q33 72 25 85ZM16 148Q12 173 40 175Q21 165 16 148Z"/></svg>`;
-const state={lang:"es" as Lang,theme:"light",device:"desktop",name:"",color:colors[0],selected:new Set<string>(["b1","b3"]),search:"",picker:false,created:false};
-const t=(key:keyof typeof words.es)=>words[state.lang][key];
-const app=document.querySelector<HTMLDivElement>("#app")!;
-function cover(book:typeof books[number]){return `<span class="cover" style="--cover:${book.cover};--cover-detail:${book.cover2}"><span>✿</span></span>`}
-function render(){document.documentElement.lang=state.lang;document.documentElement.dataset.theme=state.theme;
-const selected=books.filter(b=>state.selected.has(b.id));const shown=books.filter(b=>`${b.title} ${b.author}`.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
-app.innerHTML=`<header class="toolbar"><div class="brand"><img src="${leaf}" alt=""><span>Autumn Reader</span></div><div class="controls"><button data-theme="light" aria-pressed="${state.theme==='light'}">${words[state.lang].theme}: ☼</button><button data-theme="dark" aria-pressed="${state.theme==='dark'}">◐</button><button data-device="desktop" aria-pressed="${state.device==='desktop'}">PC</button><button data-device="mobile" aria-pressed="${state.device==='mobile'}">Android</button><select id="lang" aria-label="${t('language')}"><option value="es" ${state.lang==='es'?'selected':''}>Español</option><option value="en" ${state.lang==='en'?'selected':''}>English</option><option value="it" ${state.lang==='it'?'selected':''}>Italiano</option><option value="fr" ${state.lang==='fr'?'selected':''}>Français</option></select></div></header><main class="stage"><div class="backdrop"></div><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-header"><div><p>${t('preview')}</p><h1 id="dialog-title">${t('preview')}</h1></div><button class="close" data-action="cancel" aria-label="${t('close')}">×</button></header><div class="dialog-content"><div class="preview-pane"><div class="folder-art" style="--folder-color:${state.color}">${folderDrawing}<div class="book-peeks">${selected.slice(0,3).map(cover).join('')}</div></div><div class="preview-name">${state.name.trim()||t('placeholder')}</div><div class="preview-count">${selected.length} ${t('count')}</div></div><div class="editor-pane"><label class="field-label" for="folder-name">${t('name')}</label><input id="folder-name" maxlength="100" placeholder="${t('placeholder')}" value="${state.name}"><fieldset><legend>${t('name')===words[state.lang].name?t('custom'):t('custom')}</legend><div class="swatches">${colors.map(c=>`<button class="swatch" data-color="${c}" aria-label="${c}" aria-pressed="${state.color===c}" style="--swatch:${c}"></button>`).join('')}<label class="custom-swatch" title="${t('custom')}"><input type="color" id="custom-color" value="${state.color}"><span>＋</span></label></div></fieldset><div class="selection-head"><h2>${t('selected')}</h2><span>${selected.length}</span></div><div class="selected-strip">${selected.length?selected.map(b=>`<div class="selected-book">${cover(b)}<span title="${b.title}">${b.title}</span><button data-remove="${b.id}" aria-label="${t('remove')} ${b.title}">×</button></div>`).join(''):`<p>${t('empty')}</p>`}</div><button class="add-books" data-action="picker">＋ <span>${t('addBooks')}</span></button><footer class="actions"><button class="secondary" data-action="cancel">${t('cancel')}</button><button class="primary" data-action="create">${t('create')}</button></footer></div></div>${state.picker?`<div class="picker-backdrop" data-action="close-picker"><section class="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title"><header><h2 id="picker-title">${t('choose')}</h2><button data-action="close-picker" aria-label="${t('close')}">×</button></header><label class="search"><span>⌕</span><input id="book-search" type="search" placeholder="${t('search')}" value="${state.search}"></label><div class="picker-list">${shown.length?shown.map(b=>`<button class="book-option" data-book="${b.id}" aria-pressed="${state.selected.has(b.id)}">${cover(b)}<span><strong>${b.title}</strong><small>${b.author}</small></span><span class="check">${state.selected.has(b.id)?"✓":""}</span></button>`).join(''):`<p class="empty-search">${t('searchEmpty')}</p>`}</div><footer><span>${state.selected.size} ${t('count')}</span><button class="primary" data-action="close-picker">${t('done')}</button></footer></section></div>`:""}${state.created?`<div class="toast" role="status">${t('created')}</div>`:""}</section></main>`;
+
+type Lang = "es" | "en" | "it" | "fr";
+type Book = { id: string; title: Record<Lang, string>; author: string; cover: string };
+
+const copy = {
+  es: { title: "Nueva carpeta", name: "Nombre", placeholder: "Nombre de la carpeta", books: "Libros", selectedCount: (n: number) => `${n} ${n === 1 ? "seleccionado" : "seleccionados"}`, search: "Buscar libros", noMatches: "No se encontraron libros", cancel: "Cancelar", create: "Crear carpeta", created: "Carpeta creada", close: "Cerrar", language: "Idioma", motion: "Animaciones", light: "Tema claro", dark: "Tema oscuro", desktop: "PC", mobile: "Android", colors: ["Ocre", "Terracota", "Verde salvia", "Azul grisáceo", "Violeta apagado", "Gris"], count: (n: number) => `${n} ${n === 1 ? "libro" : "libros"}` },
+  en: { title: "New folder", name: "Name", placeholder: "Folder name", books: "Books", selectedCount: (n: number) => `${n} selected`, search: "Search books", noMatches: "No books found", cancel: "Cancel", create: "Create folder", created: "Folder created", close: "Close", language: "Language", motion: "Motion", light: "Light theme", dark: "Dark theme", desktop: "PC", mobile: "Android", colors: ["Ochre", "Terracotta", "Sage green", "Blue gray", "Muted violet", "Gray"], count: (n: number) => `${n} ${n === 1 ? "book" : "books"}` },
+  it: { title: "Nuova cartella", name: "Nome", placeholder: "Nome della cartella", books: "Libri", selectedCount: (n: number) => `${n} ${n === 1 ? "selezionato" : "selezionati"}`, search: "Cerca libri", noMatches: "Nessun libro trovato", cancel: "Annulla", create: "Crea cartella", created: "Cartella creata", close: "Chiudi", language: "Lingua", motion: "Animazioni", light: "Tema chiaro", dark: "Tema scuro", desktop: "PC", mobile: "Android", colors: ["Ocra", "Terracotta", "Verde salvia", "Blu grigiastro", "Viola tenue", "Grigio"], count: (n: number) => `${n} ${n === 1 ? "libro" : "libri"}` },
+  fr: { title: "Nouveau dossier", name: "Nom", placeholder: "Nom du dossier", books: "Livres", selectedCount: (n: number) => `${n} sélectionné${n === 1 ? "" : "s"}`, search: "Rechercher des livres", noMatches: "Aucun livre trouvé", cancel: "Annuler", create: "Créer le dossier", created: "Dossier créé", close: "Fermer", language: "Langue", motion: "Animations", light: "Thème clair", dark: "Thème sombre", desktop: "PC", mobile: "Android", colors: ["Ocre", "Terre cuite", "Vert sauge", "Bleu gris", "Violet sourd", "Gris"], count: (n: number) => `${n} ${n === 1 ? "livre" : "livres"}` },
+} satisfies Record<Lang, Record<string, string | ((n: number) => string)>>;
+
+const books: Book[] = [
+  { id: "b1", title: { es: "El jardín secreto", en: "The Secret Garden", it: "Il giardino segreto", fr: "Le Jardin secret" }, author: "Frances Hodgson Burnett", cover: "#6d7b56" },
+  { id: "b2", title: { es: "Cien años de soledad", en: "One Hundred Years of Solitude", it: "Cent'anni di solitudine", fr: "Cent ans de solitude" }, author: "Gabriel García Márquez", cover: "#8e463c" },
+  { id: "b3", title: { es: "Mujercitas", en: "Little Women", it: "Piccole donne", fr: "Les Quatre Filles du docteur March" }, author: "Louisa May Alcott", cover: "#465c68" },
+  { id: "b4", title: { es: "Orgullo y prejuicio", en: "Pride and Prejudice", it: "Orgoglio e pregiudizio", fr: "Orgueil et Préjugés" }, author: "Jane Austen", cover: "#9c7144" },
+  { id: "b5", title: { es: "La casa de los espíritus", en: "The House of the Spirits", it: "La casa degli spiriti", fr: "La Maison aux esprits" }, author: "Isabel Allende", cover: "#68465e" },
+  { id: "b6", title: { es: "El nombre de la rosa", en: "The Name of the Rose", it: "Il nome della rosa", fr: "Le Nom de la rose" }, author: "Umberto Eco", cover: "#59674d" },
+  { id: "b7", title: { es: "Jane Eyre", en: "Jane Eyre", it: "Jane Eyre", fr: "Jane Eyre" }, author: "Charlotte Brontë", cover: "#9a694f" },
+  { id: "b8", title: { es: "La isla del tesoro", en: "Treasure Island", it: "L'isola del tesoro", fr: "L'Île au trésor" }, author: "Robert Louis Stevenson", cover: "#667a70" },
+];
+
+// Six restrained, fixed swatches from the reference's named color families.
+const colors = ["#C49A3A", "#C46A4F", "#8A9B7A", "#7E93A6", "#9A8AA5", "#92918C"];
+const customColorLabels: Record<Lang, string> = { es: "Elegir otro color", en: "Choose another color", it: "Scegli un altro colore", fr: "Choisir une autre couleur" };
+const colorLegendLabels: Record<Lang, string> = { es: "Color de carpeta", en: "Folder color", it: "Colore della cartella", fr: "Couleur du dossier" };
+const folderMark = `<svg class="folder-mark" viewBox="0 0 180 130" aria-hidden="true"><path class="folder-back" d="M11 29c0-7 5-12 12-12h42l13 13h79c7 0 12 5 12 12v64c0 7-5 12-12 12H23c-7 0-12-5-12-12z"/><path class="folder-front" d="M8 48c0-7 5-12 12-12h141c8 0 13 6 11 14l-12 54c-1 6-6 10-12 10H20c-8 0-13-6-11-14z"/></svg>`;
+
+const state = {
+  lang: "es" as Lang,
+  theme: "light",
+  device: "desktop",
+  name: "",
+  color: colors[0],
+  customColor: false,
+  selected: new Set<string>(),
+  search: "",
+  motion: true,
+  created: false,
+};
+const app = document.querySelector<HTMLDivElement>("#app")!;
+const tr = (key: Exclude<keyof typeof copy.es, "count" | "selectedCount" | "colors">) => copy[state.lang][key] as string;
+const countLabel = (n: number) => copy[state.lang].count(n);
+const selectedLabel = (n: number) => copy[state.lang].selectedCount(n);
+
+function optionButton(book: Book) {
+  const chosen = state.selected.has(book.id);
+  return `<button class="book-row" type="button" data-book="${book.id}" aria-pressed="${chosen}"><span class="cover" style="--cover:${book.cover}" aria-hidden="true"></span><span class="book-copy"><span class="book-title">${book.title[state.lang]}</span><span class="book-author">${book.author}</span></span><span class="selection-mark" aria-hidden="true">${chosen ? "✓" : ""}</span></button>`;
 }
-app.addEventListener('click',e=>{const b=(e.target as Element).closest<HTMLButtonElement>('button');if(!b)return;if(b.dataset.theme){state.theme=b.dataset.theme;render()}else if(b.dataset.device){state.device=b.dataset.device;render()}else if(b.dataset.color){state.color=b.dataset.color;render()}else if(b.dataset.book){const id=b.dataset.book!;state.selected.has(id)?state.selected.delete(id):state.selected.add(id);render();if(state.picker)document.querySelector<HTMLInputElement>('#book-search')?.focus()}else if(b.dataset.remove){state.selected.delete(b.dataset.remove);render()}else if(b.dataset.action==='picker'){state.picker=true;state.search='';render();document.querySelector<HTMLInputElement>('#book-search')?.focus()}else if(b.dataset.action==='close-picker'){state.picker=false;render()}else if(b.dataset.action==='cancel'){state.name='';state.selected.clear();state.picker=false;render()}else if(b.dataset.action==='create'){state.picker=false;state.created=true;render();setTimeout(()=>{state.created=false;render()},1800)}});
-app.addEventListener('input',e=>{const el=e.target as HTMLInputElement;if(el.id==='folder-name'){state.name=el.value;const node=document.querySelector('.preview-name');if(node)node.textContent=state.name.trim()||t('placeholder')}if(el.id==='book-search'){state.search=el.value;const start=el.selectionStart;render();const input=document.querySelector<HTMLInputElement>('#book-search');input?.focus();input?.setSelectionRange(start,start)}if(el.id==='custom-color'){state.color=el.value;const pane=document.querySelector<HTMLElement>('.folder-art');pane?.style.setProperty('--folder-color',state.color);document.querySelectorAll<HTMLButtonElement>('.swatch').forEach(s=>s.setAttribute('aria-pressed','false'))}});
-app.addEventListener('change',e=>{const el=e.target as HTMLSelectElement;if(el.id==='lang'){state.lang=el.value as Lang;render()}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.picker){state.picker=false;render()} });
+
+function render() {
+  const selectedCount = state.selected.size;
+  const filtered = books.filter((book) => `${book.title[state.lang]} ${book.author}`.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
+  document.documentElement.lang = state.lang;
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.device = state.device;
+  document.documentElement.dataset.motion = state.motion ? "on" : "off";
+  document.title = `${tr("title")} · Autumn Reader`;
+  app.innerHTML = `
+    <header class="toolbar">
+      <div class="brand"><img src="${leaf}" alt=""><span>Autumn Reader</span></div>
+      <div class="preview-controls">
+        <div class="control-group" aria-label="Theme">
+          <button type="button" data-theme="light" aria-label="${tr("light")}" title="${tr("light")}" aria-pressed="${state.theme === "light"}">☼</button>
+          <button type="button" data-theme="dark" aria-label="${tr("dark")}" title="${tr("dark")}" aria-pressed="${state.theme === "dark"}">◐</button>
+        </div>
+        <div class="control-group" aria-label="Device">
+          <button type="button" data-device="desktop" aria-label="${tr("desktop")}" aria-pressed="${state.device === "desktop"}">PC</button>
+          <button type="button" data-device="mobile" aria-label="${tr("mobile")}" aria-pressed="${state.device === "mobile"}">Android</button>
+        </div>
+        <label class="motion-control"><input id="motion-toggle" type="checkbox" ${state.motion ? "checked" : ""}><span>${tr("motion")}</span></label>
+        <select id="language" aria-label="${tr("language")}">
+          <option value="es" ${state.lang === "es" ? "selected" : ""}>Español</option><option value="en" ${state.lang === "en" ? "selected" : ""}>English</option><option value="it" ${state.lang === "it" ? "selected" : ""}>Italiano</option><option value="fr" ${state.lang === "fr" ? "selected" : ""}>Français</option>
+        </select>
+      </div>
+    </header>
+    <main class="stage">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+        <header class="dialog-header"><h1 id="dialog-title">${tr("title")}</h1><button class="close" type="button" data-action="cancel" aria-label="${tr("close")}">×</button></header>
+        <div class="dialog-content">
+          <section class="preview-pane" aria-label="${tr("title")}">
+            <div class="folder-art" style="--folder-color:${state.color}">${folderMark}</div>
+            <div class="preview-name">${escapeHtml(state.name.trim()) || tr("title")}</div>
+            <div class="preview-count">${countLabel(selectedCount)}</div>
+          </section>
+          <section class="editor-pane">
+            <div class="name-field"><label for="folder-name">${tr("name")}</label><input id="folder-name" type="text" maxlength="100" autocomplete="off" placeholder="${tr("placeholder")}" value="${escapeHtml(state.name)}"></div>
+            <fieldset class="color-field"><legend class="visually-hidden">${colorLegendLabels[state.lang]}</legend><div class="swatches">${colors.map((color, index) => `<button class="swatch" type="button" data-color="${color}" aria-label="${(copy[state.lang].colors as string[])[index]}" aria-pressed="${!state.customColor && state.color === color}" style="--swatch:${color}"><span>${!state.customColor && state.color === color ? "✓" : ""}</span></button>`).join("")}<label class="custom-color" data-selected="${state.customColor}" style="--custom-swatch:${state.color}" title="${customColorLabels[state.lang]}"><input id="custom-color" type="color" value="${state.color}" aria-label="${customColorLabels[state.lang]}"><span aria-hidden="true">${state.customColor ? "✓" : "+"}</span></label></div></fieldset>
+            <div class="section-divider" aria-hidden="true"></div>
+            <div class="books-heading"><h2>${tr("books")}</h2><span>${selectedLabel(selectedCount)}</span></div>
+            <label class="search-field"><span aria-hidden="true">⌕</span><input id="book-search" type="search" placeholder="${tr("search")}" value="${escapeHtml(state.search)}" aria-label="${tr("search")}"></label>
+            <div class="book-list" aria-label="${tr("books")}">${filtered.length ? filtered.map(optionButton).join("") : `<div class="empty-result">${tr("noMatches")}</div>`}</div>
+          </section>
+        </div>
+        <footer class="dialog-footer"><button class="cancel-button" type="button" data-action="cancel">${tr("cancel")}</button><button class="create-button" type="button" data-action="create" ${state.name.trim() ? "" : "disabled"}>${state.created ? tr("created") : tr("create")}</button></footer>
+      </section>
+    </main>`;
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]!);
+}
+
+app.addEventListener("click", (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("button");
+  if (!button) return;
+  if (button.dataset.theme) state.theme = button.dataset.theme;
+  else if (button.dataset.device) state.device = button.dataset.device;
+  else if (button.dataset.color) { state.color = button.dataset.color; state.customColor = false; }
+  else if (button.dataset.book) {
+    const id = button.dataset.book;
+    if (state.selected.has(id)) state.selected.delete(id);
+    else state.selected.add(id);
+    const list = document.querySelector<HTMLElement>(".book-list");
+    const scrollTop = list?.scrollTop ?? 0;
+    render();
+    const updatedList = document.querySelector<HTMLElement>(".book-list")!;
+    updatedList.scrollTop = scrollTop;
+    updatedList.querySelector<HTMLButtonElement>(`[data-book="${id}"]`)?.focus();
+    return;
+  } else if (button.dataset.action === "cancel") {
+    state.name = "";
+    state.selected.clear();
+    state.created = false;
+  } else if (button.dataset.action === "create" && state.name.trim()) {
+    state.created = true;
+    render();
+    window.setTimeout(() => { state.created = false; render(); }, 1200);
+    return;
+  } else return;
+  render();
+});
+
+app.addEventListener("input", (event) => {
+  const input = event.target as HTMLInputElement;
+  if (input.id === "folder-name") {
+    state.name = input.value;
+    document.querySelector<HTMLElement>(".preview-name")!.textContent = state.name.trim() || tr("title");
+    const create = document.querySelector<HTMLButtonElement>(".create-button")!;
+    create.disabled = !state.name.trim();
+  } else if (input.id === "book-search") {
+    const selectionStart = input.selectionStart;
+    state.search = input.value;
+    const list = document.querySelector<HTMLElement>(".book-list");
+    const scrollTop = list?.scrollTop ?? 0;
+    render();
+    const nextInput = document.querySelector<HTMLInputElement>("#book-search")!;
+    nextInput.focus();
+    if (selectionStart !== null) nextInput.setSelectionRange(selectionStart, selectionStart);
+    document.querySelector<HTMLElement>(".book-list")!.scrollTop = scrollTop;
+  } else if (input.id === "custom-color") {
+    state.color = input.value;
+    state.customColor = true;
+    document.querySelector<HTMLElement>(".folder-art")!.style.setProperty("--folder-color", state.color);
+    document.querySelectorAll<HTMLButtonElement>(".swatch").forEach((swatch) => {
+      swatch.setAttribute("aria-pressed", "false");
+      swatch.querySelector("span")!.textContent = "";
+    });
+    const customSwatch = document.querySelector<HTMLElement>(".custom-color")!;
+    customSwatch.dataset.selected = "true";
+    customSwatch.style.setProperty("--custom-swatch", state.color);
+    customSwatch.querySelector("span")!.textContent = "✓";
+  }
+});
+
+app.addEventListener("change", (event) => {
+  const input = event.target as HTMLInputElement | HTMLSelectElement;
+  if (input.id === "language") state.lang = (input as HTMLSelectElement).value as Lang;
+  else if (input.id === "motion-toggle") state.motion = (input as HTMLInputElement).checked;
+  else return;
+  render();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    state.name = "";
+    state.selected.clear();
+    render();
+  }
+});
+
 render();

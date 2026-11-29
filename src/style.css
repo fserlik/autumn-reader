@@ -3396,47 +3396,71 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 }
 :root[data-interface-motion="off"] .auth-entry *, :root[data-interface-motion="off"] dialog[open] { animation-duration: 0ms !important; transition-duration: 0ms !important; }
 
-/* Folder creation and editing share one live-preview dialog. */
-.folder-dialog,.folder-book-picker-dialog{width:min(900px,calc(100vw - 32px));max-width:none;max-height:min(760px,calc(100dvh - 32px));padding:0;overflow:hidden;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);box-shadow:0 18px 54px #26120f45}
-.folder-dialog::backdrop,.folder-book-picker-dialog::backdrop{background:#1a1010a3}
-.folder-dialog form{display:flex;flex-direction:column;max-height:inherit}
-.folder-dialog-header,.folder-book-picker-dialog>header{display:flex;align-items:center;justify-content:space-between;padding:18px 25px;border-bottom:1px solid var(--line);background:var(--surface)}
-.folder-dialog-header h2,.folder-book-picker-dialog h2{margin:0;font:400 25px/1.2 Georgia,serif}
-.folder-dialog-close,.folder-book-picker-dialog>header button{width:36px;height:36px;border:0;background:transparent;color:var(--muted);font-size:25px}
-.folder-dialog-layout{display:grid;grid-template-columns:minmax(260px,.92fr) minmax(370px,1.08fr);min-height:440px;overflow:auto}
-.folder-preview-pane{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px;background:var(--surface-alt);border-right:1px solid var(--line);text-align:center}
-.folder-live-preview{position:relative;display:grid;place-items:center;width:min(300px,100%);aspect-ratio:1.18;overflow:hidden;border:1px solid color-mix(in srgb,var(--folder-color) 35%,var(--line));border-radius:7px;background:color-mix(in srgb,var(--folder-color) 22%,var(--surface));transition:background-color var(--motion-fast) ease}
-.folder-live-preview .folder-drawing{position:relative;z-index:2;width:84%;height:auto}
-.folder-live-preview .folder-back,.folder-live-preview .folder-front{fill:var(--folder-color);transition:fill var(--motion-fast) ease}
-.folder-preview-books{position:absolute;z-index:1;inset:15% 9% 29% 52%;display:flex;align-items:stretch;justify-content:flex-end}
-.folder-preview-cover{display:grid;place-items:center;flex:0 0 42%;overflow:hidden;margin-left:-13%;border-radius:2px;background:var(--cover-color,#76614f);color:#f4e7d0;font:16px Georgia,serif;box-shadow:-2px 1px 5px #24140f55}
-.folder-preview-cover img{width:100%;height:100%;object-fit:cover}
-.folder-preview-name{max-width:100%;margin-top:9px;font:400 22px/1.3 Georgia,serif;overflow-wrap:anywhere}
-.folder-preview-count{color:var(--muted);font-size:12px}
-.folder-editor-pane{display:flex;flex-direction:column;min-width:0;padding:23px 27px 20px;overflow-y:auto}
-.folder-editor-pane>label{font-size:12px;font-weight:650}
-.folder-editor-pane>#folder-name{width:100%;min-height:43px;margin-top:7px;padding:9px 11px;background:var(--surface);font-size:14px}
-.folder-editor-pane .folder-color-field{margin:18px 0 16px}
-.folder-dialog-selection-heading{display:flex;align-items:center;justify-content:space-between;padding-bottom:9px;border-bottom:1px solid var(--line);font-size:13px}
-.folder-dialog-selection-heading>span,.folder-book-picker-dialog>footer>span{display:grid;place-items:center;min-width:25px;height:25px;padding:0 6px;border-radius:50%;background:var(--surface-alt);font-size:11px}
-.folder-selected-list{display:grid;max-height:145px;overflow:auto}
-.folder-selected-book{display:grid;grid-template-columns:34px minmax(0,1fr) 32px;align-items:center;gap:10px;min-height:49px;border-bottom:1px solid var(--line)}
-.folder-selected-book>.folder-preview-cover{width:28px;height:39px;margin:0;font-size:12px}
-.folder-selected-book>span:nth-child(2){overflow:hidden;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
-.folder-selected-book>button{width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:18px}
-.folder-add-books{align-self:flex-start;min-height:42px;padding:7px 0;border:0;background:transparent;color:var(--burgundy);font-size:12px;font-weight:650}:root[data-theme=dark] .folder-add-books{color:var(--accent)}
-.folder-editor-pane>footer,.folder-book-picker-dialog>footer{display:flex;justify-content:flex-end;align-items:center;gap:9px;margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
-.folder-book-picker-dialog{width:min(520px,calc(100vw - 24px));display:none;flex-direction:column}
-.folder-book-picker-dialog[open]{display:flex}
-.folder-book-picker-dialog>header{padding:14px 18px}.folder-book-picker-dialog h2{font-size:22px}
-.folder-book-search{display:flex;align-items:center;gap:9px;margin:13px 17px 9px;padding:0 10px;min-height:42px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--muted)}
-.folder-book-search svg{width:18px;height:18px;flex:none}.folder-book-search input{width:100%;border:0;outline:0;background:transparent;color:var(--ink);font:inherit}
-.folder-book-results{min-height:0;overflow:auto;padding:0 16px}
-.folder-book-result{display:grid;grid-template-columns:43px minmax(0,1fr) 26px;align-items:center;gap:12px;width:100%;min-height:66px;padding:6px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);text-align:start}
-.folder-book-result:hover{background:var(--surface-alt)}.folder-book-result>.folder-preview-cover{width:38px;height:52px;margin:0;font-size:14px}
-.folder-book-result-copy{display:grid;gap:4px;min-width:0}.folder-book-result-copy strong{overflow:hidden;font:400 15px Georgia,serif;text-overflow:ellipsis;white-space:nowrap}.folder-book-result-copy small{overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
-.folder-book-check{display:grid;place-items:center;width:21px;height:21px;border:1px solid var(--line);border-radius:50%;font-size:12px}.folder-book-result[aria-pressed=true] .folder-book-check{border-color:var(--burgundy);background:var(--burgundy);color:#fff}
-.folder-book-picker-dialog>footer{justify-content:space-between;margin-top:0;padding:12px 18px;background:var(--surface);color:var(--muted);font-size:12px}
-.folder-picker-empty{padding:18px 4px;color:var(--muted);font-size:13px}
-@media(max-width:640px){.folder-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 16px)}.folder-dialog-header{padding:13px 16px}.folder-dialog-header h2{font-size:21px}.folder-dialog-layout{display:flex;flex-direction:column;min-height:0}.folder-preview-pane{display:grid;grid-template-columns:84px minmax(0,1fr);grid-template-rows:auto auto;justify-content:start;gap:2px 13px;padding:10px 16px;border-right:0;border-bottom:1px solid var(--line);text-align:start}.folder-live-preview{grid-row:1/3;width:84px;height:62px;aspect-ratio:auto}.folder-live-preview .folder-drawing{width:88%}.folder-preview-name{align-self:end;margin:0;font-size:17px}.folder-preview-count{align-self:start;font-size:11px}.folder-editor-pane{padding:15px 16px}.folder-editor-pane .folder-color-field{margin:13px 0}.folder-selected-list{max-height:100px}.folder-selected-book{min-height:43px}.folder-editor-pane>footer{position:sticky;bottom:-15px;margin:0 -16px -15px;padding:12px 16px max(13px,env(safe-area-inset-bottom));background:var(--bg)}.folder-book-picker-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 16px)}.folder-book-results{padding-inline:12px}}
-@media(prefers-reduced-motion:reduce){.folder-live-preview,.folder-live-preview .folder-back,.folder-live-preview .folder-front{transition:none}}
+/* Folder creation and editing match the approved preview. */
+.folder-dialog{width:min(720px,calc(100vw - 32px));max-width:none;height:min(548px,calc(100dvh - 104px));min-height:min(440px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);padding:0;overflow:hidden;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);box-shadow:0 12px 32px rgb(40 23 18 / 12%)}
+.folder-dialog[open]{display:flex;animation:folder-dialog-in 170ms cubic-bezier(.2,.75,.25,1) both}
+.folder-dialog::backdrop{background:#1d141380}
+.folder-dialog form{display:flex;flex-direction:column;width:100%;height:100%;min-height:0}
+#folder-form{display:flex;flex-flow:column nowrap;align-items:stretch;gap:0;width:100%;height:100%;min-height:0;padding:0}
+.folder-dialog-header{height:58px;flex:0 0 58px;display:flex;align-items:center;justify-content:space-between;padding:0 22px 0 25px;border-bottom:1px solid var(--line);background:var(--surface)}
+.folder-dialog-header h2{margin:0;font:500 20px/1.2 Georgia,"Times New Roman",serif;letter-spacing:-.015em}
+.folder-dialog-close{width:31px;height:31px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:23px;line-height:1;cursor:pointer}
+.folder-dialog-close:hover{background:var(--surface-alt);color:var(--ink)}
+.folder-dialog-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);background:var(--surface)}
+.folder-preview-pane{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:25px 18px 28px;text-align:center}
+.folder-live-preview{width:158px;height:116px;display:grid;place-items:center;color:var(--folder-color);transition:color 150ms ease}
+.folder-dialog-mark{width:100%;height:100%;overflow:visible}
+.folder-dialog-back{fill:color-mix(in srgb,var(--folder-color) 78%,var(--ink))}
+.folder-dialog-front{fill:var(--folder-color)}
+.folder-preview-pane>strong{max-width:100%;margin-top:15px;color:var(--ink);font:500 18px/1.3 Georgia,"Times New Roman",serif;overflow-wrap:anywhere}
+.folder-preview-pane>span{margin-top:4px;color:var(--muted);font-size:12px;line-height:1.35}
+.folder-editor-pane{min-width:0;min-height:0;display:flex;flex-direction:column;padding:22px 24px 14px 12px;overflow:hidden}
+.folder-name-field label{display:block;margin:0 0 7px;color:var(--ink);font-size:12px;font-weight:600}
+.folder-dialog #folder-name{display:block;width:100%;max-width:none;height:39px;min-height:0;margin:0;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font-size:13px;transition:border-color 130ms ease,box-shadow 130ms ease}
+.folder-name-field input::placeholder,.folder-book-search input::placeholder{color:var(--muted);opacity:.8}
+.folder-name-field input:focus,.folder-book-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 16%,transparent);outline:none}
+.folder-color-field{min-width:0;flex:0 0 auto;margin:17px 0 12px;padding:0;border:0}
+.folder-color-field .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.folder-color-options{display:flex;align-items:center;justify-content:flex-start;gap:14px}
+.folder-color-swatch{width:23px;height:23px;flex:0 0 23px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--swatch);color:#fff;font-size:13px;line-height:1;cursor:pointer;transition:transform 140ms ease,box-shadow 140ms ease}
+.folder-color-swatch:hover{transform:scale(1.08)}
+.folder-color-swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--ink)}
+.folder-custom-color{position:relative;width:23px;height:23px;flex:0 0 23px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink);font-size:15px;line-height:1;cursor:pointer;transition:transform 140ms ease,box-shadow 140ms ease}
+.folder-custom-color:hover{transform:scale(1.08)}
+.folder-custom-color[data-selected=true]{border-color:transparent;background:var(--custom-swatch);color:#fff;box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--ink)}
+.folder-custom-color input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:50%;opacity:0;cursor:pointer}
+.folder-custom-color input::-webkit-color-swatch-wrapper{padding:0}.folder-custom-color input::-webkit-color-swatch{border:0;border-radius:50%}
+.folder-custom-color:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.folder-dialog-divider{height:1px;flex:0 0 1px;background:var(--line)}
+.folder-dialog-selection-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:13px 0 9px}
+.folder-dialog-selection-heading h3{margin:0;color:var(--ink);font-size:14px;font-weight:650}
+.folder-dialog-selection-heading>span{color:var(--muted);font-size:11px;white-space:nowrap}
+.folder-book-search{height:32px;flex:0 0 32px;display:flex;align-items:center;gap:7px;margin:0 0 4px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:var(--surface-alt);color:var(--muted);transition:border-color 130ms ease,box-shadow 130ms ease}
+.folder-book-search>span{font-family:Georgia,serif;font-size:18px;line-height:1}
+.folder-book-search input{width:100%;min-width:0;padding:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:11px}
+.folder-book-search:focus-within{background:var(--surface)}
+.folder-book-results{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.folder-book-result{width:100%;min-height:48px;display:grid;grid-template-columns:31px minmax(0,1fr) 22px;align-items:center;gap:9px;padding:5px 2px;border:0;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:transparent;color:var(--ink);text-align:start;cursor:pointer;transition:background-color 120ms ease}
+.folder-book-result:hover{background:color-mix(in srgb,var(--surface-alt) 75%,transparent)}
+.folder-book-result:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.folder-book-cover{width:27px;height:36px;display:grid;place-items:center;overflow:hidden;border-radius:2px;background:var(--cover-color,var(--muted));color:var(--surface);font:14px Georgia,serif}
+.folder-book-cover img{width:100%;height:100%;object-fit:cover}
+.folder-book-result-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+.folder-book-result-title,.folder-book-result-author{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder-book-result-title{font-size:11px;line-height:1.2;font-weight:550}
+.folder-book-result-author{color:var(--muted);font-size:10px;line-height:1.2}
+.folder-book-check{width:17px;height:17px;display:grid;place-items:center;border:1px solid #aaa197;border-radius:50%;color:transparent;font-size:10px;line-height:1;transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease}
+.folder-book-result[aria-pressed=true] .folder-book-check{border-color:var(--burgundy);background:var(--burgundy);color:var(--surface)}
+.folder-picker-empty{padding:18px 2px;color:var(--muted);font-size:12px}
+.folder-dialog-footer{height:61px;flex:0 0 61px;display:flex;align-items:center;justify-content:flex-end;gap:9px;padding:0 22px;border-top:1px solid var(--line);background:var(--surface)}
+.folder-dialog-footer button{min-height:34px;padding:0 13px;border:1px solid transparent;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease,opacity 120ms ease}
+.folder-cancel-button{background:transparent;color:var(--muted)}
+.folder-cancel-button:hover{background:var(--surface-alt);color:var(--ink)}
+.folder-create-button{border-color:var(--burgundy)!important;background:var(--burgundy);color:var(--surface)}
+.folder-create-button:hover:not(:disabled){filter:brightness(1.07)}
+.folder-create-button:disabled{cursor:not-allowed;opacity:.42}
+@keyframes folder-dialog-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:620px){.folder-dialog{width:min(460px,calc(100vw - 20px));height:min(618px,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px));min-height:min(460px,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px))}.folder-dialog-header{height:52px;flex-basis:52px;padding:0 14px 0 17px}.folder-dialog-header h2{font-size:18px}.folder-dialog-layout{display:flex;flex-direction:column;overflow:hidden}.folder-preview-pane{height:126px;flex:0 0 126px;display:grid;grid-template-columns:76px minmax(0,1fr);grid-template-rows:auto auto;justify-content:start;align-content:center;column-gap:13px;padding:9px 17px;text-align:start}.folder-live-preview{grid-row:1/3;width:76px;height:59px}.folder-preview-pane>strong{align-self:end;margin:0;font-size:16px}.folder-preview-pane>span{align-self:start;margin-top:4px;font-size:11px}.folder-editor-pane{flex:1;padding:14px 16px 10px}.folder-name-field label{margin-bottom:6px;font-size:11px}.folder-name-field input{height:38px}.folder-color-field{margin:13px 0 10px}.folder-color-options{justify-content:space-between;gap:6px}.folder-color-swatch,.folder-custom-color{width:22px;height:22px;flex-basis:22px}.folder-dialog-selection-heading{padding:10px 0 7px}.folder-book-search{height:30px;flex-basis:30px}.folder-book-results{flex:0 1 190px;max-height:190px}.folder-book-result{min-height:45px}.folder-book-cover{width:25px;height:33px}.folder-book-result-title{font-size:11px}.folder-book-result-author{font-size:9px}.folder-dialog-footer{height:57px;flex-basis:57px;padding:0 14px}.folder-dialog-footer button{min-height:34px;padding-inline:11px}}
+@media(max-width:360px){.folder-dialog-header{padding-inline:14px}.folder-dialog-footer{gap:5px;padding-inline:10px}.folder-dialog-footer button{padding-inline:9px}.folder-color-options{gap:4px}.folder-color-swatch,.folder-custom-color{width:20px;height:20px;flex-basis:20px}}
+@media(max-height:600px) and (max-width:620px){.folder-dialog{height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 16px);min-height:0}.folder-preview-pane{height:95px;flex-basis:95px}.folder-live-preview{width:68px;height:50px}.folder-editor-pane{padding-top:10px}.folder-color-field{margin-block:8px}.folder-dialog-selection-heading{padding-top:7px}.folder-dialog-footer{height:50px;flex-basis:50px}}
+@media(prefers-reduced-motion:reduce){.folder-dialog[open],.folder-live-preview,.folder-color-swatch,.folder-custom-color,.folder-book-result,.folder-dialog-footer button{animation:none!important;transition:none!important}}
