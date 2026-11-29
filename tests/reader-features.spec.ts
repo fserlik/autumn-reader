@@ -686,6 +686,43 @@ test("folder popup matches the approved layout and edits real memberships inline
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await dialog.locator("#folder-cancel").click();
 });
+test("folder dialog only offers unassigned books and the folder being edited",async({page})=>{
+  const cloud=await mockCloud(page);
+  await cloud.addCloudBook("cloud-second","Second Cloud",await epubFixture("second-cloud","Second Cloud"));
+  await cloud.addCloudBook("cloud-third","Third Cloud",await epubFixture("third-cloud","Third Cloud"));
+  await page.goto("/");await login(page);await expect(page.locator("#library-list .book-title")).toHaveCount(3);
+
+  await page.locator("#folder-new").click();await expect(page.locator(".folder-book-result")).toHaveCount(3);
+  await page.locator(".folder-book-result").filter({hasText:"Cloud EPUB"}).click();
+  await page.locator("#folder-name").fill("Primera");await page.locator('#folder-form [type="submit"]').click();
+
+  await page.locator("#folder-new").click();await expect(page.locator(".folder-book-result")).toHaveCount(2);
+  await page.locator("#folder-book-search").fill("Cloud EPUB");
+  await expect(page.locator(".folder-book-result")).toHaveCount(0);
+  await expect(page.locator("#folder-book-results")).toHaveText("No se encontraron libros");
+  await page.locator("#folder-book-search").fill("");
+  await page.locator(".folder-book-result").filter({hasText:"Second Cloud"}).click();
+  await page.locator("#folder-name").fill("Segunda");await page.locator('#folder-form [type="submit"]').click();
+
+  const firstFolder=page.locator(".folder-tile").filter({hasText:"Primera"});
+  await firstFolder.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();
+  const ownBook=page.locator(".folder-book-result").filter({hasText:"Cloud EPUB"});
+  const unassignedBook=page.locator(".folder-book-result").filter({hasText:"Third Cloud"});
+  await expect(page.locator(".folder-book-result")).toHaveCount(2);
+  await expect(ownBook).toHaveAttribute("aria-pressed","true");
+  await expect(unassignedBook).toHaveAttribute("aria-pressed","false");
+  await expect(page.locator(".folder-book-result").filter({hasText:"Second Cloud"})).toHaveCount(0);
+  await page.locator("#folder-cancel").click();await page.locator("#folder-back").click();
+
+  await page.locator("#folder-new").click();await page.locator(".folder-book-result").filter({hasText:"Third Cloud"}).click();
+  await page.locator("#folder-name").fill("Tercera");await page.locator('#folder-form [type="submit"]').click();
+  await page.locator("#folder-new").click();
+  await expect(page.locator(".folder-book-result")).toHaveCount(0);
+  await expect(page.locator("#folder-book-results")).toHaveText("No hay libros sin asignar a una carpeta");
+  await page.locator("#folder-book-search").fill("Cloud");
+  await expect(page.locator("#folder-book-results")).toHaveText("No hay libros sin asignar a una carpeta");
+  await page.locator("#folder-cancel").click();
+});
 test("named folder tiles support keyboard access, long names, safe text and both themes",async({page},info)=>{
   await mockCloud(page,true);await page.goto("/");await login(page);
   const names=["Filosofía","Ciencia ficción","Universidad","Lecturas pendientes","Historia","Poesía","Arte <img src=x>","Una carpeta con un nombre muy largo para organizar mis próximos libros de literatura y filosofía"];

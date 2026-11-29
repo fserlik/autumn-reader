@@ -65,6 +65,7 @@ export function mountFolders(
   const bookSearch = parent.querySelector<HTMLInputElement>("#folder-book-search")!;
   const bookResults = parent.querySelector<HTMLElement>("#folder-book-results")!;
   const draftBooks = new Set<string>();
+  let dialogBooks: StoredBook[] = [];
   const preview = parent.querySelector<HTMLElement>("#folder-live-preview")!;
   const previewName = parent.querySelector<HTMLElement>("#folder-preview-name")!;
   const previewCount = parent.querySelector<HTMLElement>("#folder-preview-count")!;
@@ -284,8 +285,7 @@ export function mountFolders(
   };
   const renderBookResults = (): void => {
     const query = bookSearch.value.trim().toLocaleLowerCase();
-    const eligibleBooks = knownBooks.filter(book => !auth.state.ownerId || book.ownerId === auth.state.ownerId);
-    const matches = eligibleBooks.filter(book => `${bookDisplayTitle(book)} ${book.author ?? ""}`.toLocaleLowerCase().includes(query));
+    const matches = dialogBooks.filter(book => `${bookDisplayTitle(book)} ${book.author ?? ""}`.toLocaleLowerCase().includes(query));
     bookResults.replaceChildren();
     for (const book of matches) {
       const titleText = bookDisplayTitle(book);
@@ -301,7 +301,11 @@ export function mountFolders(
       const check = document.createElement("span"); check.className = "folder-book-check"; check.textContent = draftBooks.has(book.id) ? "✓" : ""; row.append(check);
       bookResults.append(row);
     }
-    if (!matches.length) { const empty = document.createElement("p"); empty.className = "folder-picker-empty"; empty.textContent = t("folderNoBooksFound"); bookResults.append(empty); }
+    if (!matches.length) {
+      const empty = document.createElement("p"); empty.className = "folder-picker-empty";
+      empty.textContent = dialogBooks.length ? t("folderNoBooksFound") : t("folderNoUnassignedBooks");
+      bookResults.append(empty);
+    }
   };
   const beginEdit = (folder?: LibraryFolder): void => {
     editing = folder;
@@ -312,6 +316,13 @@ export function mountFolders(
     bookSearch.value = "";
     draftBooks.clear();
     if (folder) for (const book of knownBooks) if (activeFolder(book) === folder.id) draftBooks.add(book.id);
+    const currentFolderId = folder?.id ?? null;
+    const currentOwnerId = auth.state.ownerId;
+    dialogBooks = knownBooks.filter(book => {
+      if (currentOwnerId && book.ownerId !== currentOwnerId) return false;
+      const assignedFolderId = activeFolder(book);
+      return assignedFolderId === null || assignedFolderId === currentFolderId;
+    });
     folderTitle.textContent = t(folder ? "editFolder" : "newFolder");
     parent.querySelector<HTMLButtonElement>("#folder-create-submit")!.textContent = t(folder ? "saveFolder" : "folderCreateAction");
     showColors(); renderBookResults(); syncPreview(); dialog.showModal(); dialog.focus({ preventScroll: true });
