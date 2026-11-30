@@ -4,8 +4,9 @@ test("terms page opens directly, switches complete languages and preserves its p
   const response = await page.goto("/docs/terms/");
   expect(response?.ok()).toBeTruthy();
   await expect(page).toHaveTitle(/Terms and Conditions|Términos y condiciones/);
+  await page.getByRole("button", { name: "ES" }).click();
   await expect(page.locator('[data-language="es"] h1')).toBeVisible();
-  await expect(page.locator(".terms-content section")).toHaveCount(30);
+  await expect(page.locator('[data-language="es"] .terms-content section')).toHaveCount(15);
   await expect(page.locator('a[href="../privacidad.html"]').first()).toHaveAttribute("href", "../privacidad.html");
   await expect(page.locator('a[href="mailto:contact@autumnreader.lat"]').first()).toBeVisible();
 
