@@ -1,0 +1,3 @@
+# Autenticación aprobada: referencias visuales
+
+Las imágenes `prototype-*` muestran la composición aprobada: horizontal en PC y centrada en Android. Las imágenes `implementation-*` corresponden a la interfaz real, capturada con Playwright y la nube simulada. Bienvenida, inicio de sesión, registro y recuperación tienen pares para comparar en claro y oscuro. También se conservan capturas de la confirmación sin conexión, la verificación y el estado completado. Las capturas de PC usan 1200 × 800 px y las de Android 390 × 844 px; el prototipo se mostró en un marco de 1100 × 680 px y uno móvil de 390 px.

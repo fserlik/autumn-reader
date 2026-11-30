@@ -51,6 +51,12 @@ test("folder, library and sync labels follow the saved language at startup", asy
     expect(language).toBe(locale);
     for (const key of ["newFolder", "noFolder", "libraryGrid", "syncAction", "errorCorruptEpub"] as const)
       expect(t(key)).toBe(extraTranslations[locale][key]);
+    expect(t("folderNoUnassignedBooks")).toBe({
+      en: "No books are unassigned to a folder",
+      es: "No hay libros sin asignar a una carpeta",
+      it: "Non ci sono libri non assegnati a una cartella",
+      fr: "Aucun livre n’est sans dossier",
+    }[locale]);
   }
   vi.unstubAllGlobals();
 });

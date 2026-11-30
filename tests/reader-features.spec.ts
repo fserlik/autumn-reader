@@ -622,7 +622,7 @@ test("Android swipe still changes the reading page when animation is disabled",a
 });
 test("cloud folder organization survives a fresh device without a second book download",async({page})=>{
   const cloud=await mockCloud(page);await page.goto("/");await login(page);await expect(page.locator("#library-list .book-title")).toHaveCount(1);
-  await page.locator("#folder-new").click();await page.locator("#folder-name").fill("Sincronizada");await page.locator('[data-color="#326fca"]').click();await page.locator('#folder-form [type="submit"]').click();
+  await page.locator("#folder-new").click();await page.locator("#folder-name").fill("Sincronizada");await page.locator("#folder-custom-color").fill("#326fca");await page.locator('#folder-form [type="submit"]').click();
   await expect(page.locator(".folder-tile")).toHaveCount(1);const id=await page.locator(".folder-tile").getAttribute("data-folder-id");
   await expect(page.locator(".folder-tile")).toHaveCSS("--folder-color","#326fca");
   await page.locator(".book-folder").selectOption(id!);await expect.poll(()=>cloud.folderMembers.size).toBe(1);
@@ -636,18 +636,127 @@ test("cloud folder organization survives a fresh device without a second book do
   await page.locator('.nav-button[data-view="settings"]').click();await page.locator("#settings-account-tab").click();await page.locator("#account-logout").click();await login(page,"b@example.org");
   await expect(page.locator("#folder-filter")).toHaveCount(0);await expect(page.locator(".folder-tile")).toHaveCount(0);
 });
-test("folder colour can be customised offline, remains legible, and can return to automatic",async({page,context},info)=>{
+test("folder colour can be customised or changed to a preset offline",async({page,context},info)=>{
   await mockCloud(page,true);await page.goto("/");await login(page);await setTestOffline(page,true);
   await page.locator("#folder-new").click();await page.locator("#folder-name").fill("Lecturas azules");await page.locator('#folder-form [type="submit"]').click();
-  const tile=page.locator(".folder-tile"),automatic=await tile.evaluate(element=>(element as HTMLElement).style.getPropertyValue("--folder-color"));
+  const tile=page.locator(".folder-tile");
   await tile.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();await page.locator("#folder-custom-color").fill("#e6eafb");
   await page.locator('#folder-form [type="submit"]').click();await page.locator("#folder-back").click();
   await expect(tile).toHaveCSS("--folder-color","#e6eafb");await expect(tile.locator(".folder-label")).toHaveCSS("color","rgb(0, 0, 0)");
   await page.screenshot({path:info.outputPath("custom-folder-colour.png")});
   await page.reload();await page.locator('.nav-button[data-view="library"]').click();await expect(tile).toHaveCSS("--folder-color","#e6eafb");
   await tile.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();await expect(page.locator("#folder-custom-color")).toHaveValue("#e6eafb");
-  await page.locator("#folder-color-auto").click();await page.locator('#folder-form [type="submit"]').click();await page.locator("#folder-back").click();
-  await expect(tile).toHaveCSS("--folder-color",automatic);
+  await page.locator('[data-color="#C49A3A"]').click();await page.locator('#folder-form [type="submit"]').click();await page.locator("#folder-back").click();
+  await expect(tile).toHaveCSS("--folder-color","#c49a3a");
+});
+test("folder popup matches the approved layout and edits real memberships inline",async({page},info)=>{
+  await mockCloud(page);await page.goto("/");await login(page);
+  await expect(page.locator("#library-list .book-title")).toHaveCount(1);
+  await page.locator("#folder-new").click();
+  const dialog=page.locator("#folder-dialog");await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS("outline-style","none");
+  await expect(dialog).toHaveCSS("border-top-width","1px");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#folder-cancel")).toBeFocused();
+  await expect(page.locator("#folder-cancel")).toHaveCSS("outline-style","solid");
+  await expect(page.locator("#folder-book-picker")).toHaveCount(0);
+  await expect(page.locator(".folder-color-swatch")).toHaveCount(6);
+  await expect(page.locator(".folder-custom-color")).toBeVisible();
+  await expect(page.locator("#folder-create-submit")).toBeDisabled();
+  await expect(page.locator("#folder-selected-count")).toHaveText("0 seleccionados");
+  const geometry=await dialog.evaluate(element=>({width:element.getBoundingClientRect().width,height:element.getBoundingClientRect().height,columns:getComputedStyle(document.querySelector(".folder-dialog-layout")!).gridTemplateColumns}));
+  if(info.project.name==="desktop")expect(geometry).toMatchObject({width:720,height:548});
+  else expect(geometry.width).toBeLessThanOrEqual(370);
+  await page.waitForTimeout(200);
+  await page.screenshot({path:info.outputPath("folder-dialog-approved-layout.png")});
+  await page.locator("#folder-name").fill("Sincronizada");
+  await page.locator("#folder-book-search").fill("Author");
+  const result=page.locator(".folder-book-result");await expect(result).toHaveCount(1);await result.click();
+  await expect(result).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator("#folder-selected-count")).toHaveText("1 seleccionado");
+  await page.locator("#folder-custom-color").fill("#138abc");
+  await expect(page.locator("#folder-live-preview")).toHaveCSS("--folder-color","#138abc");
+  await page.locator('#folder-form [type="submit"]').click();
+  const tile=page.locator(".folder-tile");await expect(tile).toHaveCount(1);await expect(tile).toHaveCSS("--folder-color","#138abc");
+  await expect(tile.locator(".folder-count")).toHaveText("1 libro");
+  await tile.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();
+  await expect(page.locator("#folder-dialog-title")).toHaveText("Editar carpeta");
+  const selected=page.locator(".folder-book-result");await expect(selected).toHaveAttribute("aria-pressed","true");
+  await selected.click();await expect(page.locator("#folder-selected-count")).toHaveText("0 seleccionados");
+  await page.locator('#folder-form [type="submit"]').click();await page.locator("#folder-back").click();
+  await expect(page.locator("#library-list .book-title")).toHaveCount(1);
+  await expect(page.locator(".folder-count")).toHaveText("0 libros");
+  await page.locator('.nav-button[data-view="settings"]').click();await page.locator("#settings-interface-tab").click();await page.locator('[data-theme-choice="dark"]').click();
+  await page.locator('.nav-button[data-view="library"]').click();await tile.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();
+  await expect(dialog).toBeVisible();
+  const darkSurface=await dialog.evaluate(element=>getComputedStyle(element).backgroundColor);
+  expect(darkSurface).not.toBe("rgb(255, 255, 255)");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await dialog.locator("#folder-cancel").click();
+});
+test("folder dialog only offers unassigned books and the folder being edited",async({page})=>{
+  const cloud=await mockCloud(page);
+  await cloud.addCloudBook("cloud-second","Second Cloud",await epubFixture("second-cloud","Second Cloud"));
+  await cloud.addCloudBook("cloud-third","Third Cloud",await epubFixture("third-cloud","Third Cloud"));
+  await page.goto("/");await login(page);await expect(page.locator("#library-list .book-title")).toHaveCount(3);
+
+  await page.locator("#folder-new").click();await expect(page.locator(".folder-book-result")).toHaveCount(3);
+  await page.locator(".folder-book-result").filter({hasText:"Cloud EPUB"}).click();
+  await page.locator("#folder-name").fill("Primera");await page.locator('#folder-form [type="submit"]').click();
+
+  await page.locator("#folder-new").click();await expect(page.locator(".folder-book-result")).toHaveCount(2);
+  await page.locator("#folder-book-search").fill("Cloud EPUB");
+  await expect(page.locator(".folder-book-result")).toHaveCount(0);
+  await expect(page.locator("#folder-book-results")).toHaveText("No se encontraron libros");
+  await page.locator("#folder-book-search").fill("");
+  await page.locator(".folder-book-result").filter({hasText:"Second Cloud"}).click();
+  await page.locator("#folder-name").fill("Segunda");await page.locator('#folder-form [type="submit"]').click();
+
+  const firstFolder=page.locator(".folder-tile").filter({hasText:"Primera"});
+  await firstFolder.click();await page.locator("#folder-actions summary").click();await page.locator("#folder-rename").click();
+  const ownBook=page.locator(".folder-book-result").filter({hasText:"Cloud EPUB"});
+  const unassignedBook=page.locator(".folder-book-result").filter({hasText:"Third Cloud"});
+  await expect(page.locator(".folder-book-result")).toHaveCount(2);
+  await expect(ownBook).toHaveAttribute("aria-pressed","true");
+  await expect(unassignedBook).toHaveAttribute("aria-pressed","false");
+  await expect(page.locator(".folder-book-result").filter({hasText:"Second Cloud"})).toHaveCount(0);
+  await page.locator("#folder-cancel").click();await page.locator("#folder-back").click();
+
+  await page.locator("#folder-new").click();await page.locator(".folder-book-result").filter({hasText:"Third Cloud"}).click();
+  await page.locator("#folder-name").fill("Tercera");await page.locator('#folder-form [type="submit"]').click();
+  await page.locator("#folder-new").click();
+  await expect(page.locator(".folder-book-result")).toHaveCount(0);
+  await expect(page.locator("#folder-book-results")).toHaveText("No hay libros sin asignar a una carpeta");
+  await page.locator("#folder-book-search").fill("Cloud");
+  await expect(page.locator("#folder-book-results")).toHaveText("No hay libros sin asignar a una carpeta");
+  await page.locator("#folder-cancel").click();
+});
+test("folder book checks keep their gutter and alignment as the list scrollbar changes",async({page})=>{
+  const cloud=await mockCloud(page);
+  for(let index=2;index<=20;index++){
+    const title=`Scroll Book ${String(index).padStart(2,"0")}`;
+    await cloud.addCloudBook(`scroll-book-${index}`,title,await epubFixture(`scroll-book-${index}`,title));
+  }
+  await page.goto("/");await login(page);await page.locator("#folder-new").click();
+  const metrics=()=>page.locator("#folder-book-results").evaluate(element=>{
+    const list=element as HTMLElement;
+    const checks=[...list.querySelectorAll<HTMLElement>(".folder-book-check")].map(check=>check.getBoundingClientRect());
+    const centers=checks.map(rect=>rect.x+rect.width/2);
+    const gutterEdge=list.getBoundingClientRect().left+list.clientLeft+list.clientWidth;
+    return {scrollHeight:list.scrollHeight,clientHeight:list.clientHeight,gutter:getComputedStyle(list).scrollbarGutter,
+      paddingInlineEnd:getComputedStyle(list).paddingInlineEnd,centers,gap:gutterEdge-checks.at(-1)!.right};
+  });
+  const overflow=await metrics();
+  expect(overflow.scrollHeight).toBeGreaterThan(overflow.clientHeight);
+  expect(overflow.gutter).toBe("stable");expect(overflow.paddingInlineEnd).toBe("4px");
+  expect(Math.max(...overflow.centers)-Math.min(...overflow.centers)).toBeLessThan(1);
+  expect(overflow.gap).toBeGreaterThanOrEqual(8);expect(overflow.gap).toBeLessThanOrEqual(12);
+  await page.locator("#folder-book-search").fill("Scroll Book 20");
+  await expect(page.locator(".folder-book-result")).toHaveCount(1);
+  const single=await metrics();
+  expect(single.scrollHeight).toBeLessThanOrEqual(single.clientHeight);
+  expect(single.centers[0]).toBeCloseTo(overflow.centers[0],0);
+  await page.locator("#folder-cancel").click();
 });
 test("named folder tiles support keyboard access, long names, safe text and both themes",async({page},info)=>{
   await mockCloud(page,true);await page.goto("/");await login(page);

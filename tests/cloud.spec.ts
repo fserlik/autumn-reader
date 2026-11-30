@@ -2,6 +2,37 @@ import { test, expect } from "@playwright/test";
 import { mockCloud, login, bookId, epubFixture, setTestOffline } from "./helpers/cloud";
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("autumn-language", "es")); });
 
+test("welcome confirms local access and keeps its library after restart", async ({ page }) => {
+  const cloud = await mockCloud(page, true);
+  await page.goto("/");
+  await expect(page.locator("#auth-welcome-actions")).toBeVisible();
+  await expect(page.locator("#auth-heading")).toBeHidden();
+  await page.locator("#auth-start-offline").click();
+  const dialog = page.locator("#auth-offline-confirm");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("h2")).toHaveText("No podrás sincronizar tus libros entre dispositivos. ¿Quieres continuar?");
+  await dialog.locator("#auth-offline-back").click();
+  await expect(dialog).toBeHidden();
+  await page.locator("#auth-start-offline").click();
+  await dialog.locator("#auth-offline-continue").click();
+  await expect(page.locator(".shell")).toBeVisible();
+  await expect(page.locator("#view-library")).toBeVisible();
+  await page.locator("#file-input").setInputFiles({ name: "Local.epub", mimeType: "application/epub+zip", buffer: await epubFixture("guest") });
+  await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#auth-entry")).toBeHidden();
+  await page.locator('.nav-button[data-view="library"]').click();
+  await expect(page.locator("#library-list .book-title")).toHaveText("Cloud EPUB");
+  expect(cloud.uploads).toBe(0);
+  expect(cloud.syncCount).toBe(0);
+  await page.locator('.nav-button[data-view="settings"]').click();
+  await page.locator("#settings-account-tab").click();
+  await expect(page.locator("#account-logout")).toHaveText("Iniciar sesión");
+  await page.locator("#account-logout").click();
+  await login(page);
+  await expect(page.locator("#library-list .book-title")).toHaveCount(0);
+});
+
 test("local imports remain available offline without uploading or enqueueing cloud changes", async ({ page, context }) => {
   const cloud = await mockCloud(page, true);
   await page.goto("/");
@@ -114,8 +145,9 @@ test("entry precedes the library, settings only contains logout, and profile edi
   await page.goto("/");
   await expect(page.locator("#auth-entry")).toBeVisible();
   await expect(page.locator(".shell")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
-  await expect(page.locator(".auth-divider")).toHaveText("o con email");
+  await expect(page.locator("#auth-start-login")).toBeVisible();
+  await expect(page.locator("#auth-start-offline")).toBeVisible();
+  await expect(page.locator("#auth-google-block")).toBeHidden();
   await expect(page.locator("#email-token-form")).toBeHidden();
   await expect(page.locator("#auth-local, #auth-verify, .drive-panel")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
@@ -143,6 +175,7 @@ test("Google sign-in completes a PKCE authorization request with the current web
     await route.fulfill({ status: 302, headers: { Location: redirect.toString() } });
   });
   await page.goto("/");
+  await page.locator("#auth-start-login").click();
   const requestPromise = page.waitForRequest(request => request.url().includes("/auth/v1/authorize"));
   await page.getByRole("button", { name: "Continuar con Google" }).click();
   const request = await requestPromise;
@@ -160,6 +193,7 @@ test("Google sign-in completes a PKCE authorization request with the current web
 test("registration verifies email and recovery requires a new password before entering", async ({ page }, testInfo) => {
   const cloud = await mockCloud(page);
   await page.goto("/");
+  await page.locator("#auth-start-login").click();
   await page.locator("#auth-register-tab").click();
   await expect(page.locator("#auth-heading")).toHaveText("Crea tu cuenta");
   await page.screenshot({ path: testInfo.outputPath("registration.png"), fullPage: true });
@@ -179,11 +213,15 @@ test("registration verifies email and recovery requires a new password before en
   await page.locator('#email-token-form [name="token"]').fill("123456");
   await page.locator('#email-token-form button[type="submit"]').click();
   await expect.poll(() => cloud.verifyRequests[0]).toMatchObject({email:"a@example.org", token:"123456", type:"email"});
+  await expect(page.locator("#auth-heading")).toHaveText("Correo verificado");
+  await page.locator("#auth-complete").click();
   await expect(page.locator("#auth-entry")).toBeHidden();
+  await expect(page.locator("#view-library")).toBeVisible();
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.getByRole("tab", { name: "Cuenta" }).click();
   await page.locator("#account-logout").click();
   await expect(page.locator("#auth-entry")).toBeVisible();
+  if (await page.locator("#auth-start-login").isVisible()) await page.locator("#auth-start-login").click();
   await page.locator("#auth-recover").click();
   await page.locator('#account-form [name="email"]').fill("a@example.org");
   await expect(page.locator('#account-form [name="password"]')).toBeDisabled();
@@ -197,12 +235,15 @@ test("registration verifies email and recovery requires a new password before en
   await expect(page.locator(".shell")).toBeHidden();
   await page.locator('#password-form [name="password"]').fill("new-test-password");
   await page.locator('#password-form button[type="submit"]').click();
+  await expect(page.locator("#auth-heading")).toHaveText("Correo verificado");
+  await page.locator("#auth-complete").click();
   await expect(page.locator("#auth-entry")).toBeHidden();
 });
 
 test("verification resends are rate-limited in the UI and stop after three attempts", async ({ page }) => {
   const cloud = await mockCloud(page);
   await page.goto("/");
+  await page.locator("#auth-start-login").click();
   await page.locator("#auth-register-tab").click();
   await page.locator('#account-form [name="username"]').fill("autumn_user");
   await page.locator('#account-form [name="email"]').fill("a@example.org");
@@ -229,6 +270,7 @@ test("verification resends are rate-limited in the UI and stop after three attem
       email: "a@example.org",
       type: "signup",
     });
+    await expect(page.locator("#account-message")).toHaveText("Enviamos un nuevo código.");
   }
 
   await expect(resend).toBeDisabled();
@@ -242,10 +284,12 @@ test("verification resends are rate-limited in the UI and stop after three attem
 test("recovery resend requests a new recovery email", async ({ page }) => {
   const cloud = await mockCloud(page);
   await page.goto("/");
+  if (await page.locator("#auth-start-login").isVisible()) await page.locator("#auth-start-login").click();
   await page.locator("#auth-recover").click();
   await page.locator('#account-form [name="email"]').fill("a@example.org");
   await page.locator("#auth-submit").click();
   await expect.poll(() => cloud.recoveryRequests).toBe(1);
+  await expect(page.locator("#email-token-form")).toBeVisible();
   await page.evaluate(() => {
     const key = "autumn-verification-resend-state";
     const state = JSON.parse(localStorage.getItem(key)!);
@@ -262,13 +306,16 @@ test("an unconfirmed login resumes signup verification without offering an email
   const cloud = await mockCloud(page);
   await page.route("https://autumn-test.supabase.co/auth/v1/token**", route => route.fulfill({ status:400, contentType:"application/json", headers:{"Access-Control-Allow-Origin":"*","Access-Control-Expose-Headers":"X-Supabase-Api-Version","X-Supabase-Api-Version":"2024-01-01"}, body:JSON.stringify({code:"email_not_confirmed",msg:"Email not confirmed"}) }));
   await page.goto("/");
+  await page.locator("#auth-start-login").click();
   await page.locator('#account-form [name="email"]').fill("a@example.org");
   await page.locator('#account-form [name="password"]').fill("test-password");
   await page.locator("#auth-submit").click();
-  await expect(page.locator("#auth-heading")).toHaveText("Confirma tu registro");
+  await expect(page.locator("#auth-heading")).toHaveText("Revisa tu correo");
   await expect(page.locator("#email-token-form select, #auth-local, #auth-verify")).toHaveCount(0);
   await page.locator('#email-token-form [name="token"]').fill("signup-token-hash");
   await page.locator('#email-token-form button[type="submit"]').click();
+  await expect(page.locator("#auth-heading")).toHaveText("Correo verificado");
+  await page.locator("#auth-complete").click();
   await expect(page.locator("#auth-entry")).toBeHidden();
   expect(cloud.verifyTypes).toEqual(["signup"]);
   expect(cloud.verifyRequests[0]).toMatchObject({token_hash:"signup-token-hash", type:"signup"});

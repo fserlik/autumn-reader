@@ -8,7 +8,7 @@ import { connectivity, isNetworkFailure } from "../connectivity";
 import { forgetOfflineIdentity, readOfflineIdentity, rememberOfflineIdentity, type OfflineIdentity } from "./offline-identity";
 
 export type AuthState = {
-  status: "loading" | "anonymous" | "authenticated" | "offline" | "expired";
+  status: "loading" | "anonymous" | "authenticated" | "offline" | "expired" | "local";
   session: Session | null;
   ownerId: string | null;
   recovery: boolean;
@@ -34,6 +34,10 @@ let offlineIdentity: OfflineIdentity | null = null;
 const nativeOAuthCallback = "autumnreader://auth/callback";
 const pendingOAuthFlowKey = "autumn-google-oauth-flow";
 const processedOAuthCallbacks = new Set<string>();
+const localAccessKey = "autumn-local-access";
+const localOwnerId = "autumn-local-library";
+const localAccess = () => localStorage.getItem(localAccessKey) === "1";
+const localState = (): AuthState => ({ status: "local", session: null, ownerId: localOwnerId, recovery: false });
 
 function publishOAuth(next: OAuthState): void {
   oauthState = next;
@@ -187,6 +191,7 @@ function accept(session: Session | null, recovery = state.recovery): void {
   authRevision++;
   const ownerId = session?.user.id ?? offlineIdentity?.ownerId ?? null;
   if (session) {
+    localStorage.removeItem(localAccessKey);
     offlineIdentity = {
       id: "offline_identity",
       ownerId: session.user.id,
@@ -211,6 +216,7 @@ function accept(session: Session | null, recovery = state.recovery): void {
 }
 function acceptOffline(identity = offlineIdentity): void {
   authRevision++;
+  if (localAccess()) { publish(localState()); return; }
   publish({
     status: identity ? "offline" : "anonymous",
     session: null,
@@ -220,6 +226,7 @@ function acceptOffline(identity = offlineIdentity): void {
 }
 function acceptExpired(identity = offlineIdentity): void {
   authRevision++;
+  if (localAccess()) { publish(localState()); return; }
   publish({
     status: identity ? "expired" : "anonymous",
     session: null,
@@ -246,6 +253,16 @@ export const auth = {
   expire(): void {
     publish({ ...state, status: "expired" });
   },
+  enterLocal(): void {
+    localStorage.setItem(localAccessKey, "1");
+    authRevision++;
+    publish(localState());
+  },
+  leaveLocal(): void {
+    localStorage.removeItem(localAccessKey);
+    authRevision++;
+    publish({ status: "anonymous", session: null, ownerId: null, recovery: false });
+  },
   subscribe(listener: (state: AuthState) => void): () => void {
     subscribers.add(listener);
     listener(state);
@@ -261,7 +278,7 @@ export const auth = {
     initialized = true;
     offlineIdentity = await readOfflineIdentity();
     if (!cloudConfigured) {
-      publish({
+      publish(localAccess() ? localState() : {
         status: "anonymous",
         session: null,
         ownerId: null,
@@ -357,7 +374,7 @@ export const auth = {
     }, 60_000);
   },
   async refresh(): Promise<void> {
-    if (!cloudConfigured || !connectivity.usable || !state.ownerId) return;
+    if (!cloudConfigured || !connectivity.usable || !state.ownerId || state.status === "local") return;
     const owner = state.ownerId;
     let result: Awaited<ReturnType<ReturnType<typeof cloud>["auth"]["getSession"]>>;
     try { result = await timed(cloud().auth.getSession()); }

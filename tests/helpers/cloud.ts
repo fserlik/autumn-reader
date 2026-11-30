@@ -585,6 +585,7 @@ export async function login(page: Page, email = "a@example.org", navigate = true
   // reports `checking`: the library loader intentionally skips remote reads then.
   await expect(page.locator("html")).toHaveAttribute("data-connectivity", "online");
   await expect(page.locator("#auth-entry")).toBeVisible();
+  if (await page.locator("#auth-start-login").isVisible()) await page.locator("#auth-start-login").click();
   await page.locator('#account-form [name="email"]').fill(email);
   await page.locator('#account-form [name="password"]').fill("test-password");
   await page.locator('#account-form button[type="submit"]').click();

@@ -1,4 +1,8 @@
 const en = {
+  authEmailVerified: "Email verified", authOpenLibrary: "Open library",
+  authContinueOffline: "Continue offline", authOfflineWarning: "You won’t be able to sync your books across devices. Do you want to continue?", authContinue: "Continue",
+  authNoAccount: "Don’t have an account?", authSignUpLink: "Sign up", authHasAccount: "Already have an account?", authSignInLink: "Sign in", authForgotPassword: "Forgot your password?",
+  authRecoverExplanation: "Enter your email to receive a recovery code.", authCheckEmail: "Check your email", authVerifyExplanation: "Enter the confirmation code.", authRecoveryVerifyExplanation: "Enter the recovery code.", authEmailSentTo: "Email sent to",
   authStoryTitle: "A place for your next reads.", authStoryText: "Your library, notes and place in every story.",
   authWelcome: "Welcome", authLoginHelp: "Sign in to continue to your library.", authAccess: "Account access",
   authSignIn: "Sign in", authRegister: "Register", authUsernameHelp: "3–30 lowercase letters, numbers or underscores.",
@@ -53,6 +57,10 @@ const en = {
 export type MoreKey = keyof typeof en;
 type Set = Record<MoreKey, string>;
 const es: Set = {
+  authEmailVerified: "Correo verificado", authOpenLibrary: "Abrir biblioteca",
+  authContinueOffline: "Continuar sin conexión", authOfflineWarning: "No podrás sincronizar tus libros entre dispositivos. ¿Quieres continuar?", authContinue: "Continuar",
+  authNoAccount: "¿No tienes una cuenta?", authSignUpLink: "Regístrate", authHasAccount: "¿Ya tienes una cuenta?", authSignInLink: "Inicia sesión", authForgotPassword: "¿Olvidaste tu contraseña?",
+  authRecoverExplanation: "Ingresa tu correo para recibir un código de recuperación.", authCheckEmail: "Revisa tu correo", authVerifyExplanation: "Ingresa el código de confirmación.", authRecoveryVerifyExplanation: "Ingresa el código de recuperación.", authEmailSentTo: "Correo enviado a",
   authStoryTitle: "Un lugar para tus próximas lecturas.", authStoryText: "Tu biblioteca, tus notas y el punto donde dejaste cada historia.",
   authWelcome: "Bienvenido", authLoginHelp: "Inicia sesión para continuar con tu biblioteca.", authAccess: "Acceso a la cuenta",
   authSignIn: "Iniciar sesión", authRegister: "Registrarse", authUsernameHelp: "Entre 3 y 30 letras minúsculas, números o guiones bajos.",
@@ -105,6 +113,10 @@ const es: Set = {
   coverDimensions: "Las dimensiones de la portada son excesivas.", coverOptimizeFailed: "No se pudo optimizar la portada.",
 };
 const it: Set = {
+  authEmailVerified: "Email verificata", authOpenLibrary: "Apri la biblioteca",
+  authContinueOffline: "Continua offline", authOfflineWarning: "Non potrai sincronizzare i libri tra dispositivi. Vuoi continuare?", authContinue: "Continua",
+  authNoAccount: "Non hai un account?", authSignUpLink: "Registrati", authHasAccount: "Hai già un account?", authSignInLink: "Accedi", authForgotPassword: "Hai dimenticato la password?",
+  authRecoverExplanation: "Inserisci la tua email per ricevere un codice di recupero.", authCheckEmail: "Controlla la tua email", authVerifyExplanation: "Inserisci il codice di conferma.", authRecoveryVerifyExplanation: "Inserisci il codice di recupero.", authEmailSentTo: "Email inviata a",
   authStoryTitle: "Un luogo per le prossime letture.", authStoryText: "La tua biblioteca, le tue note e il punto in cui hai lasciato ogni storia.",
   authWelcome: "Benvenuto", authLoginHelp: "Accedi per continuare nella tua biblioteca.", authAccess: "Accesso all'account",
   authSignIn: "Accedi", authRegister: "Registrati", authUsernameHelp: "Da 3 a 30 lettere minuscole, numeri o trattini bassi.",
@@ -157,6 +169,10 @@ const it: Set = {
   coverDimensions: "Le dimensioni della copertina sono eccessive.", coverOptimizeFailed: "Impossibile ottimizzare la copertina.",
 };
 const fr: Set = {
+  authEmailVerified: "Adresse vérifiée", authOpenLibrary: "Ouvrir la bibliothèque",
+  authContinueOffline: "Continuer hors ligne", authOfflineWarning: "Vous ne pourrez pas synchroniser vos livres entre appareils. Voulez-vous continuer ?", authContinue: "Continuer",
+  authNoAccount: "Pas encore de compte ?", authSignUpLink: "S’inscrire", authHasAccount: "Vous avez déjà un compte ?", authSignInLink: "Se connecter", authForgotPassword: "Mot de passe oublié ?",
+  authRecoverExplanation: "Saisissez votre adresse pour recevoir un code de récupération.", authCheckEmail: "Consultez vos emails", authVerifyExplanation: "Saisissez le code de confirmation.", authRecoveryVerifyExplanation: "Saisissez le code de récupération.", authEmailSentTo: "Email envoyé à",
   authStoryTitle: "Un lieu pour vos prochaines lectures.", authStoryText: "Votre bibliothèque, vos notes et votre place dans chaque histoire.",
   authWelcome: "Bienvenue", authLoginHelp: "Connectez-vous pour accéder à votre bibliothèque.", authAccess: "Accès au compte",
   authSignIn: "Se connecter", authRegister: "S'inscrire", authUsernameHelp: "3 à 30 lettres minuscules, chiffres ou traits de soulignement.",
