@@ -4,8 +4,9 @@ test("terms page opens directly, switches complete languages and preserves its p
   const response = await page.goto("/docs/terms/");
   expect(response?.ok()).toBeTruthy();
   await expect(page).toHaveTitle(/Terms and Conditions|Términos y condiciones/);
+  await page.getByRole("button", { name: "ES" }).click();
   await expect(page.locator('[data-language="es"] h1')).toBeVisible();
-  await expect(page.locator(".terms-content section")).toHaveCount(30);
+  await expect(page.locator('[data-language="es"] .terms-content section')).toHaveCount(15);
   await expect(page.locator('a[href="../privacidad.html"]').first()).toHaveAttribute("href", "../privacidad.html");
   await expect(page.locator('a[href="mailto:contact@autumnreader.lat"]').first()).toBeVisible();
 
@@ -44,6 +45,7 @@ test("terms page opens directly, switches complete languages and preserves its p
 
 test("terms navigation and colors work in both themes", async ({ page }) => {
   await page.goto("/docs/terms/");
+  await page.getByRole("button", { name: "ES" }).click();
   const background = () => page.locator("body").evaluate(element => getComputedStyle(element).backgroundColor);
   const light = await background();
   await page.locator("[data-language=es] .policy-toc").getByRole("link", { name: "Planes" }).click();
@@ -61,6 +63,7 @@ test("terms page fits narrow, tablet, and desktop widths", async ({ page }, test
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/docs/terms/");
+    await page.getByRole("button", { name: "ES" }).click();
     await expect(page.locator('[data-language="es"] h1')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(1);

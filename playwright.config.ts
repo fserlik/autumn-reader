@@ -18,5 +18,12 @@ export default defineConfig({
       userAgent: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" } },
   ],
   webServer: { command: `npm run dev -- --host 127.0.0.1 --port ${testPort}`, url: `http://127.0.0.1:${testPort}`, reuseExistingServer: false,
-    env: { VITE_SUPABASE_URL: "https://autumn-test.supabase.co", VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_only" } },
+    env: {
+      VITE_SUPABASE_URL: "https://autumn-test.supabase.co",
+      VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_only",
+      // The revocation tests exercise the same isolated staging storage key as
+      // the production build helper; leaving these unset selects "autumn-auth".
+      VITE_APP_ENV: "staging",
+      VITE_SUPABASE_PROJECT_REF: "autumn-test",
+    } },
 });

@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js";
+import { createSupabaseAdminClient } from "../_shared/supabase-admin.ts";
 import { AwsClient } from "npm:aws4fetch";
 import { isCanonicalObjectKey, isStagingObjectKey, type GcDecision, type R2ObjectMetadata } from "./policy.ts";
 import { previewR2Inventory, type R2Page } from "./preview.ts";
@@ -13,12 +13,15 @@ type Database = {
     Functions: {
       preview_r2_staging_gc: { Args: { p_objects: Json; p_grace_seconds: number; p_limit: number }; Returns: Json };
       preview_r2_canonical_inventory: { Args: { p_keys: Json; p_limit: number }; Returns: Json };
+      preview_r2_orphan_collection: { Args: { p_limit: number }; Returns: Json };
     };
   };
 };
 
-const ALLOWED_PROJECT_REF = "pcysaqvlrsbfytgrxgrb";
-const ALLOWED_BUCKET = "autumn-reader-staging";
+const STAGING_PROJECT_REF = "pcysaqvlrsbfytgrxgrb";
+const PRODUCTION_PROJECT_REF = "xzgyvydmoejtshfxjybi";
+const STAGING_BUCKET = "autumn-reader-staging";
+const PRODUCTION_BUCKET = "autumn-reader-books";
 export const ALLOWED_R2_ACCOUNT_ID = "4696a0c322c4864467c2c022886fa87f";
 const DEFAULT_LIMIT = 500;
 const MAX_LIMIT = 5000;
@@ -40,18 +43,22 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function assertStagingTarget(): { supabaseUrl: string; accountId: string } {
+function assertTarget(): { environment: "staging" | "production"; projectRef: string; bucket: string; supabaseUrl: string; accountId: string } {
+  const environment = required("R2_ORPHAN_COLLECTOR_TARGET");
+  if (environment !== "staging" && environment !== "production") throw new Error("target_mismatch");
+  const projectRef = environment === "staging" ? STAGING_PROJECT_REF : PRODUCTION_PROJECT_REF;
+  const bucket = environment === "staging" ? STAGING_BUCKET : PRODUCTION_BUCKET;
   const supabaseUrl = required("SUPABASE_URL");
   const url = new URL(supabaseUrl);
-  if (url.protocol !== "https:" || url.hostname !== `${ALLOWED_PROJECT_REF}.supabase.co`) {
-    throw new Error("staging_target_mismatch");
+  if (url.protocol !== "https:" || url.hostname !== `${projectRef}.supabase.co`) {
+    throw new Error("target_mismatch");
   }
-  if (required("R2_BUCKET") !== ALLOWED_BUCKET) throw new Error("staging_target_mismatch");
+  if (required("R2_BUCKET") !== bucket) throw new Error("target_mismatch");
   const accountId = required("R2_ACCOUNT_ID");
   if (!/^[a-f0-9]{32}$/.test(accountId) || accountId !== ALLOWED_R2_ACCOUNT_ID) {
-    throw new Error("staging_target_mismatch");
+    throw new Error("target_mismatch");
   }
-  return { supabaseUrl, accountId };
+  return { environment, projectRef, bucket, supabaseUrl, accountId };
 }
 
 function parseListBucketXml(xml: string): R2Page {
@@ -96,11 +103,12 @@ function jsonArray(value: unknown): Record<string, unknown>[] {
 
 async function listR2Page(
   accountId: string,
+  bucket: string,
   pagePrefix: "staging/" | "books/",
   token: string | null,
   pageSize: number,
 ): Promise<R2Page> {
-  const url = new URL(`https://${accountId}.r2.cloudflarestorage.com/${ALLOWED_BUCKET}`);
+  const url = new URL(`https://${accountId}.r2.cloudflarestorage.com/${bucket}`);
   url.searchParams.set("list-type", "2");
   url.searchParams.set("prefix", pagePrefix);
   url.searchParams.set("max-keys", String(pageSize));
@@ -124,12 +132,12 @@ async function collectPreview(request: Request): Promise<Response> {
   if (request.method !== "POST") return reply({ code: "forbidden" }, 405);
 
   let collectorSecret: string;
-  let target: { supabaseUrl: string; accountId: string };
+  let target: ReturnType<typeof assertTarget>;
   try {
     collectorSecret = required("R2_ORPHAN_COLLECTOR_SECRET");
-    target = assertStagingTarget();
+    target = assertTarget();
   } catch (error) {
-    return reply({ code: error instanceof Error && error.message === "staging_target_mismatch" ? "staging_target_mismatch" : "not_configured" }, 503);
+    return reply({ code: error instanceof Error && error.message === "target_mismatch" ? "target_mismatch" : "not_configured" }, 503);
   }
   const bearer = request.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1] ?? "";
   if (!constantTimeEqual(collectorSecret, bearer)) return reply({ code: "forbidden" }, 403);
@@ -151,12 +159,65 @@ async function collectPreview(request: Request): Promise<Response> {
   }
 
   try {
-    const admin = createClient<Database>(target.supabaseUrl, required("SUPABASE_SERVICE_ROLE_KEY"), {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const admin = createSupabaseAdminClient<Database>(target.supabaseUrl);
+    if (target.environment === "production") {
+      const { data, error } = await admin.rpc("preview_r2_orphan_collection", { p_limit: limit });
+      if (error || !data) throw new Error("production_database_preview_failed");
+      const preview = jsonObject(data);
+      if (preview.dryRun !== true || preview.physicalDeletes !== 0 ||
+          !Number.isSafeInteger(preview.candidateCount) || !Number.isSafeInteger(preview.eligibleCount) ||
+          !Number.isSafeInteger(preview.candidateBytes) || (preview.candidateCount as number) < 0 ||
+          (preview.eligibleCount as number) < 0 || (preview.candidateBytes as number) < 0) {
+        throw new Error("unsafe_production_preview_response");
+      }
+      // The SQL RPC intentionally returns R2 keys for operator review. The HTTP
+      // endpoint returns aggregate counts only; keys and book IDs never leave
+      // the trusted function boundary or appear in logs.
+      let inspected = 0;
+      let token: string | null = null;
+      const seen = new Set<string>();
+      const objectKeys = new Set<string>();
+      let r2Complete = true;
+      do {
+        const requested = Math.min(pageSize, limit - inspected);
+        const page = await listR2Page(target.accountId, target.bucket, "books/", token, requested);
+        if (page.objects.length > requested) throw new Error("r2_page_exceeded_requested_limit");
+        inspected += page.objects.length;
+        for (const object of page.objects) objectKeys.add(object.key);
+        token = page.nextToken;
+        if (token && seen.has(token)) throw new Error("r2_pagination_token_repeated");
+        if (token) seen.add(token);
+        if (inspected >= limit && token) r2Complete = false;
+      } while (token && inspected < limit);
+      const candidateItems = jsonArray(preview.items);
+      const candidateCount = preview.candidateCount as number;
+      const candidateKeys = candidateItems.map((item) => {
+        if (typeof item.r2Key !== "string" || !item.r2Key.startsWith("books/")) {
+          throw new Error("invalid_production_candidate_key");
+        }
+        return item.r2Key;
+      });
+      if (candidateKeys.length > candidateCount) throw new Error("production_candidate_count_mismatch");
+      const r2CompleteForCandidates = r2Complete && candidateKeys.length === candidateCount;
+      const present = candidateKeys.filter((key) => objectKeys.has(key)).length;
+      return reply({
+        environment: "production",
+        dryRun: true,
+        complete: r2CompleteForCandidates,
+        objectLimit: limit,
+        r2BooksInspected: inspected,
+        databaseOrphanCandidates: candidateCount,
+        candidateObjectsPresentInR2: present,
+        candidateObjectsMissingFromR2: r2CompleteForCandidates ? candidateCount - present : null,
+        eligibleAfterGracePeriod: preview.eligibleCount,
+        candidateBytes: preview.candidateBytes,
+        physicalDeletes: 0,
+        errors: [],
+      });
+    }
     const adapter = {
       listPage: (prefix: "staging/" | "books/", token: string | null, size: number) =>
-        listR2Page(target.accountId, prefix, token, size),
+        listR2Page(target.accountId, target.bucket, prefix, token, size),
       async classifyStaging(objects: R2ObjectMetadata[]): Promise<GcDecision[]> {
         const valid = objects.filter((object) => isStagingObjectKey(object.key));
         const invalid = objects.filter((object) => !isStagingObjectKey(object.key)).map((object) => ({
@@ -200,8 +261,8 @@ async function collectPreview(request: Request): Promise<Response> {
     };
     const result = await previewR2Inventory(adapter, { limit, pageSize });
     console.info("r2 staging gc dry-run", {
-      project_ref: ALLOWED_PROJECT_REF,
-      bucket: ALLOWED_BUCKET,
+      project_ref: target.projectRef,
+      bucket: target.bucket,
       complete: result.complete,
       inspected: result.inspected,
       candidates: result.candidates,

@@ -19,12 +19,10 @@ const size = (bytes: number): string => {
 };
 const name = (code: PlanDefinition["code"]): string =>
   t(code === "free" ? "planFree" : "planPremium");
-const price = (cents: number): string => cents === 0 ? "0" : new Intl.NumberFormat(language, {
-  minimumFractionDigits: 2, maximumFractionDigits: 2,
-}).format(cents / 100);
 const characters = (value: number): string => new Intl.NumberFormat(language).format(Number.isFinite(value) ? value : 0);
 
 export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLElement; open(): Promise<void>; refresh(): Promise<void> } {
+  const androidApp = billing.isAndroidPlay();
   const section = document.createElement("section");
   section.id = "settings-plan";
   section.className = "account-feature plan-feature";
@@ -40,7 +38,7 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
   const comparison = document.createElement("dialog");
   comparison.className = "account-dialog plan-dialog plan-comparison-dialog";
   comparison.setAttribute("aria-labelledby", "plan-comparison-title");
-  comparison.innerHTML = `<header><div><h2 id="plan-comparison-title">${t("plansTitle")}</h2><p class="plan-dialog-intro">${t("planCheckoutSecure")}</p></div><button class="note-close" type="button" aria-label="${t("plansClose")}">×</button></header>
+  comparison.innerHTML = `<header><div><h2 id="plan-comparison-title">${t("plansTitle")}</h2><p class="plan-dialog-intro">${androidApp ? t("planGoogleCheckout") : `${t("planCheckoutSecure")} ${t("planTaxNote")}`}</p></div><button class="note-close" type="button" aria-label="${t("plansClose")}">×</button></header>
     <div class="plan-dialog-management"></div><div class="plan-cards"></div><p class="plan-cloud-policy">${t("planCloudPolicy")}</p><p class="plan-message" role="status" aria-live="polite"></p>`;
   const translationUsage = document.createElement("section");
   translationUsage.className = "plan-translation-usage";
@@ -69,8 +67,86 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
   const limitMessage = find<HTMLElement>(deviceDialog, ".device-limit-message");
   let generation = 0, deviceLoad = 0;
   let owner: string | null = null;
+  let restoredPlayOwner: string | null = null;
   let currentPlan: AccountPlan | undefined;
   let billingBusy = false;
+  let checkoutWatch = 0;
+  let playSyncFlight: Promise<void> | null = null;
+  let foregroundRefreshFlight: Promise<void> | null = null;
+  let lastPlaySyncAt = 0;
+
+  async function syncPlayPurchases(quiet = true, force = false): Promise<void> {
+    const expectedOwner = auth.state.ownerId;
+    if (!billing.isAndroidPlay() || auth.state.status !== "authenticated" || !expectedOwner || !connectivity.usable) return;
+    if (playSyncFlight) return playSyncFlight;
+    if (!force && Date.now() - lastPlaySyncAt < 15_000) return;
+    playSyncFlight = (async () => {
+      try {
+        const result = await billing.restorePlayPurchases();
+        if (auth.state.ownerId !== expectedOwner || auth.state.status !== "authenticated") return;
+        lastPlaySyncAt = Date.now();
+        restoredPlayOwner = expectedOwner;
+        plans.invalidate();
+        await refresh();
+        if (comparison.open && result.restored > 0) await showPlans();
+        if (!quiet && result.pending > 0) planMessage.textContent = t("planRestorePending");
+        if (!quiet && result.restored > 0) planMessage.textContent = t("planGoogleVerified");
+      } catch (error) {
+        restoredPlayOwner = null;
+        lastPlaySyncAt = Date.now();
+        if (!quiet && comparison.open) planMessage.textContent = playBillingError(error);
+      }
+    })();
+    try { await playSyncFlight; }
+    finally { playSyncFlight = null; }
+  }
+
+  function playBillingError(error: unknown): string {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "play_account_mismatch") return t("planGoogleAccountMismatch");
+    if (message === "play_purchase_sync_pending" || message === "play_verification_unavailable") return t("planGoogleSyncPending");
+    return t("planGoogleRestoreFailed");
+  }
+
+  async function watchPlayEntitlement(expectedOwner: string): Promise<void> {
+    const token = ++checkoutWatch;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await new Promise(resolve => window.setTimeout(resolve, attempt < 4 ? 5_000 : 15_000));
+      if (token !== checkoutWatch || auth.state.ownerId !== expectedOwner || auth.state.status !== "authenticated") return;
+      if (document.visibilityState === "hidden") continue;
+      await syncPlayPurchases(true, true);
+      plans.invalidate();
+      try {
+        const latest = await plans.current();
+        if (latest.code === "premium") {
+          await refresh();
+          if (comparison.open) {
+            await showPlans();
+            planMessage.textContent = t("planGoogleVerified");
+          }
+          return;
+        }
+      } catch { /* A later foreground sync can recover a temporary network failure. */ }
+    }
+  }
+
+  async function watchCheckoutEntitlement(expectedOwner: string): Promise<void> {
+    const token = ++checkoutWatch;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await new Promise(resolve => window.setTimeout(resolve, attempt < 8 ? 5_000 : 15_000));
+      if (token !== checkoutWatch || auth.state.ownerId !== expectedOwner || auth.state.status !== "authenticated") return;
+      if (document.visibilityState === "hidden") continue;
+      plans.invalidate();
+      try {
+        const latest = await plans.current();
+        if (latest.code === "premium") {
+          await refresh();
+          if (comparison.open) await showPlans();
+          return;
+        }
+      } catch { /* Keep checking while Paddle retries or the app regains focus. */ }
+    }
+  }
 
   function renderTranslationUsage(usage: TranslationUsage): void {
     const panel = translationUsage; panel.hidden = false;
@@ -89,11 +165,37 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
     left.textContent = label; right.textContent = value; row.append(symbol, left, right);
     return row;
   }
-  async function beginCheckout(period: "monthly" | "lifetime"): Promise<void> {
+  async function beginCheckout(period: "monthly" | "annual"): Promise<void> {
     if (billingBusy) return;
+    if (auth.state.status !== "authenticated" || !auth.state.ownerId) {
+      planMessage.textContent = t("planSignInRequired");
+      return;
+    }
     billingBusy = true; planMessage.textContent = t("planPurchaseOpening");
-    try { await billing.checkout(period); planMessage.textContent = t("planCheckoutPending"); }
-    catch { planMessage.textContent = t("planPurchaseFailed"); }
+    try {
+      if (billing.isAndroidPlay()) {
+        const result = await billing.buyPlayPlan(period);
+        if (result.cancelled) { planMessage.textContent = ""; return; }
+        plans.invalidate();
+        await refresh();
+        if (comparison.open) await showPlans();
+        if (result.alreadyOwned) planMessage.textContent = t("planGoogleAlreadyOwned");
+        else if (result.pending > 0) planMessage.textContent = t("planRestorePending");
+        else if (result.restored > 0) planMessage.textContent = t("planGoogleVerified");
+        else {
+          planMessage.textContent = t("planGoogleSyncPending");
+          void watchPlayEntitlement(auth.state.ownerId!);
+        }
+      } else {
+        await billing.checkout(period);
+        planMessage.textContent = t("planCheckoutPending");
+        void watchCheckoutEntitlement(auth.state.ownerId);
+      }
+    }
+    catch (error) {
+      planMessage.textContent = billing.isAndroidPlay() ? playBillingError(error) : t("planPurchaseFailed");
+      if (billing.isAndroidPlay() && auth.state.ownerId) void watchPlayEntitlement(auth.state.ownerId);
+    }
     finally { billingBusy = false; }
   }
   async function showPlans(): Promise<void> {
@@ -101,13 +203,61 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
     cards.replaceChildren(); planMessage.textContent = "";
     const management = find<HTMLElement>(comparison, ".plan-dialog-management");
     management.replaceChildren();
+    const playStore = billing.isAndroidPlay();
+    let playOffers: Awaited<ReturnType<typeof billing.playOffers>>["offers"] = [];
+    let playAvailable = false;
+    let desktopCheckoutReady = true;
+    let desktopPrices: Awaited<ReturnType<typeof billing.paddlePrices>>;
+    if (playStore) {
+      try { const result = await billing.playOffers(); playOffers = result.offers; playAvailable = result.available; }
+      catch { playAvailable = false; }
+      if (!playAvailable) planMessage.textContent = t("planStoreUnavailable");
+    } else {
+      [desktopCheckoutReady, desktopPrices] = await Promise.all([
+        billing.paddleOffersReady().catch(() => false),
+        billing.paddlePrices().catch(() => undefined),
+      ]);
+      if (!desktopCheckoutReady) planMessage.textContent = t("planDesktopCheckoutUnavailable");
+    }
     if (currentPlan && currentPlan.code !== "free") {
+      const canManagePlay = playStore && currentPlan.provider === "google_play";
+      const canManagePaddle = currentPlan.provider === "paddle";
+      if (!canManagePlay && !canManagePaddle) {
+        const legacyNote = document.createElement("p");
+        legacyNote.className = "plan-legacy-manage";
+        legacyNote.textContent = t("planLegacyManage");
+        management.append(legacyNote);
+      } else {
       const manage = document.createElement("button");
       manage.type = "button";
       manage.className = "secondary-button plan-manage-subscription";
-      manage.textContent = t(currentPlan.billing_cycle === "lifetime" ? "managePurchase" : "manageSubscription");
-      manage.addEventListener("click", () => void manageSubscription(manage));
+      manage.textContent = canManagePlay
+        ? t("planManageGoogle") : t(currentPlan.billing_cycle === "lifetime" ? "managePurchase" : "manageSubscription");
+      manage.addEventListener("click", () => {
+        if (canManagePlay) {
+          void billing.managePlaySubscription().catch(() => { planMessage.textContent = t("planPortalFailed"); });
+        } else void manageSubscription(manage);
+      });
       management.append(manage);
+      }
+    }
+    if (playStore) {
+      const restore = document.createElement("button"); restore.type = "button";
+      restore.className = "text-link plan-restore"; restore.textContent = t("planRestore");
+      restore.disabled = !playAvailable;
+      restore.addEventListener("click", async () => {
+        restore.disabled = true; planMessage.textContent = t("planRestoring");
+        try {
+          const result = await billing.restorePlayPurchases();
+          restoredPlayOwner = auth.state.ownerId;
+          lastPlaySyncAt = Date.now();
+          plans.invalidate(); await refresh();
+          if (comparison.open && result.restored > 0) await showPlans();
+          planMessage.textContent = result.pending ? t("planRestorePending") : t("planRestoreResult", { count: result.restored });
+        } catch (error) { planMessage.textContent = playBillingError(error); }
+        finally { restore.disabled = !playAvailable; }
+      });
+      management.append(restore);
     }
     try {
       const catalog = (await plans.catalog()).filter(plan => plan.code === "free" || plan.code === "premium");
@@ -136,24 +286,28 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
         tagline.textContent = t(plan.code === "free" ? "planFreeTagline" : "planPremiumTagline");
         const pricing = document.createElement("div"); pricing.className = "plan-pricing-options";
         if (plan.code === "free") pricing.classList.add("single");
-        let chosenPeriod: "monthly" | "lifetime" = "monthly";
+        let chosenPeriod: "monthly" | "annual" = "monthly";
         let updateAction = (): void => {};
         const periodButtons: HTMLButtonElement[] = [];
-        const purchasePeriods = plan.code === "free"
-          ? ["monthly"] as const
-          : ["monthly", "lifetime"] as const;
+        const purchasePeriods = plan.code === "free" ? ["monthly"] as const : ["monthly", "annual"] as const;
         pricing.setAttribute("role", "group");
         pricing.setAttribute("aria-label", t("planPurchaseOptions"));
         for (const period of purchasePeriods) {
           const option = document.createElement("button"); option.type = "button";
           option.className = "plan-price-choice";
-          const cents = period === "monthly" ? plan.monthly_usd_cents : plan.lifetime_usd_cents ?? 0;
-          option.textContent = plan.code === "free"
-            ? t("planFreePrice")
-            : t(period === "monthly" ? "planPerMonth" : "planLifetimePrice", { price: price(cents) });
-          if (period === "lifetime") {
+          const productOffer = playOffers.find(candidate => candidate.basePlanId === period);
+          const phase = productOffer?.pricingPhases.at(-1);
+          option.textContent = plan.code === "free" ? t("planFreePrice")
+            : playStore
+              ? phase?.formattedPrice
+                ? t(period === "monthly" ? "planMonthlyPrice" : "planAnnualPrice", { price: phase.formattedPrice })
+                : t("planStoreUnavailable")
+              : t(period === "monthly" ? "planMonthlyPrice" : "planAnnualPrice", {
+                price: desktopPrices?.[period] ?? t("planPriceUnavailable"),
+              });
+          if (plan.code === "premium") {
             const small = document.createElement("small");
-            small.textContent = t("planLifetimeNote");
+            small.textContent = t(period === "monthly" ? "planAutoRenewMonthly" : "planAutoRenewAnnual");
             option.append(small);
           }
           option.disabled = plan.code === "free";
@@ -170,6 +324,20 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
             updateAction();
           });
           periodButtons.push(option); pricing.append(option);
+        }
+        const pricingNote = document.createElement("small");
+        pricingNote.className = "plan-savings";
+        if (plan.code === "premium") {
+          const monthly = playOffers.find(item => item.basePlanId === "monthly")?.pricingPhases.at(-1);
+          const annual = playOffers.find(item => item.basePlanId === "annual")?.pricingPhases.at(-1);
+          const percentSaved = monthly && annual && monthly.currencyCode === annual.currencyCode && monthly.priceAmountMicros > 0
+            ? (1 - annual.priceAmountMicros / (monthly.priceAmountMicros * 12)) * 100
+            : !playStore && plan.monthly_usd_cents > 0 && plan.annual_usd_cents !== null
+              ? (1 - plan.annual_usd_cents / (plan.monthly_usd_cents * 12)) * 100
+              : undefined;
+          if (percentSaved !== undefined && Number.isFinite(percentSaved)) {
+            pricingNote.textContent = t("planSavingsNote", { percent: new Intl.NumberFormat(language).format(Math.max(0, Math.round(percentSaved))) });
+          }
         }
         const details = document.createElement("ul");
         details.append(
@@ -188,15 +356,22 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
           const isFree = plan.code === "free";
           const isCurrent = isFree
             ? !currentPlan || currentPlan.code === "free"
-            : currentPlan?.code === "premium" && currentPlan.billing_cycle === chosenPeriod;
+            : currentPlan?.code === "premium";
           action.textContent = isCurrent ? t("planCurrent") : isFree ? t("planIncluded")
-            : t("planChoose", { plan: name(plan.code), period: t(chosenPeriod === "monthly" ? "planMonthly" : "planLifetime") });
-          action.disabled = isCurrent || isFree;
+            : t("planChoose", { plan: name(plan.code), period: t(chosenPeriod === "monthly" ? "planMonthly" : "planAnnual") });
+          const selectedPlayOfferExists = !playStore || playOffers.some(item => item.basePlanId === chosenPeriod);
+          const selectedPaddlePriceExists = typeof desktopPrices?.[chosenPeriod] === "string" &&
+            desktopPrices[chosenPeriod].trim().length > 0;
+          action.disabled = isCurrent || isFree || (playStore
+            ? !playAvailable || !selectedPlayOfferExists
+            : !desktopCheckoutReady || !selectedPaddlePriceExists);
         };
         updateAction();
         action.addEventListener("click", () => { if (!action.disabled) void beginCheckout(chosenPeriod); });
         actions.append(action);
-        card.append(emblem, heading, tagline, pricing, details, actions); cards.append(card);
+        card.append(emblem, heading, tagline, pricing);
+        if (pricingNote.textContent) card.append(pricingNote);
+        card.append(details, actions); cards.append(card);
       }
     } catch (error) { planMessage.textContent = errorMessage(error); }
   }
@@ -295,6 +470,26 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
       find<HTMLElement>(section, ".plan-compare span").textContent = t("managePlan");
     } catch { if (token === generation) warning.textContent = t("planLoadFailed"); }
   }
+  async function refreshOnForeground(): Promise<void> {
+    if (document.hidden || auth.state.status !== "authenticated" || !auth.state.ownerId) return;
+    if (foregroundRefreshFlight) return foregroundRefreshFlight;
+    foregroundRefreshFlight = (async () => {
+      if (!connectivity.usable) {
+        if (!navigator.onLine || (await connectivity.check(true)).status !== "online") return;
+      }
+      if (billing.isAndroidPlay()) {
+        await syncPlayPurchases(true, true);
+        return;
+      }
+      // A checkout can outlive the bounded entitlement watcher while the app is
+      // hidden. Always discard the cached plan when the desktop app returns.
+      plans.invalidate();
+      await refresh();
+      if (comparison.open && auth.state.status === "authenticated") await showPlans();
+    })();
+    try { await foregroundRefreshFlight; }
+    finally { foregroundRefreshFlight = null; }
+  }
   find<HTMLButtonElement>(section, ".plan-compare").addEventListener("click", () => void showPlans());
   find<HTMLButtonElement>(section, ".plan-manage-devices").addEventListener("click", () => void showDevices());
 
@@ -310,10 +505,25 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
   auth.subscribe((state) => {
     if (state.ownerId !== owner) {
       owner = state.ownerId; currentPlan = undefined; ++generation; ++deviceLoad; plans.invalidate();
+      restoredPlayOwner = null;
       planName.textContent = storage.textContent = deviceCount.textContent = warning.textContent = percent.textContent = subscriptionDetail.textContent = "";
       if (deviceDialog.open) deviceDialog.close();
     }
-    if (state.status === "authenticated") void refresh();
+    if (state.status === "authenticated") {
+      void refresh();
+      if (billing.isAndroidPlay() && state.ownerId && restoredPlayOwner !== state.ownerId) {
+        void syncPlayPurchases(true, true);
+      }
+    }
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) void refreshOnForeground(); });
+  window.addEventListener("focus", () => void refreshOnForeground());
+  window.addEventListener("autumn-play-verification-started", () => {
+    if (comparison.open) planMessage.textContent = t("planGoogleVerifying");
+  });
+  window.addEventListener("autumn-play-entitlement-changed", () => {
+    plans.invalidate();
+    void refresh().then(async () => { if (comparison.open) await showPlans(); });
   });
   window.addEventListener("online", () => void refresh());
   window.addEventListener("autumn-cloud-storage-changed", () => void refresh());

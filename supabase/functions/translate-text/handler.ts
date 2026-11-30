@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js";
+import type { SupabaseClient } from "npm:@supabase/supabase-js";
+import { createSupabaseAdminClient } from "../_shared/supabase-admin.ts";
 import { translationRequest } from "../../../shared/translation.ts";
 
 type Json=string|number|boolean|null|{[key:string]:Json|undefined}|Json[];
@@ -10,7 +11,7 @@ type BackendDatabase={public:{Tables:Record<string,never>;Views:Record<string,ne
   finalize_deepl_translation:{Args:{p_user:string;p_id:string;p_outcome:"succeeded"|"released"|"uncertain";p_error:string|null;p_provider_trace_id:string|null};Returns:boolean};
   translation_usage_for_user:{Args:{p_user:string};Returns:Json};
 }}};
-type AdminClient=ReturnType<typeof createClient<BackendDatabase>>;
+type AdminClient=SupabaseClient<BackendDatabase>;
 
 interface DeepLUsage { character_count:number;character_limit:number;start_time?:string;end_time?:string }
 const env=(key:string):string=>{const value=Deno.env.get(key)?.trim();if(!value)throw new Error("not_configured");return value;};
@@ -68,7 +69,7 @@ export async function handleTranslationRequest(request:Request):Promise<Response
   let reservationId:string|undefined,userId="",providerStarted=false;
   let db:AdminClient|undefined;
   try{
-    db=createClient<BackendDatabase>(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+    db=createSupabaseAdminClient<BackendDatabase>(env("SUPABASE_URL"));
     const {data:{user},error:authError}=await db.auth.getUser(token);if(authError||!user)return reply({code:"session_expired"},401);userId=user.id;
     const session=sessionId(token);if(!session)return reply({code:"device_revoked"},403);
     const {data:allowed,error:deviceError}=await db.rpc("authorize_account_device",{p_user:user.id,p_session:session});

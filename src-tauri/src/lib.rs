@@ -17,7 +17,63 @@ const MAX_LOCAL_BOOK_BYTES: usize = 250 * 1024 * 1024;
 #[cfg(target_os = "android")]
 struct AndroidLocalLibrary(tauri::plugin::PluginHandle<tauri::Wry>);
 #[cfg(target_os = "android")]
+struct AndroidGooglePlayBilling(tauri::plugin::PluginHandle<tauri::Wry>);
+#[cfg(target_os = "android")]
 struct NativeBookFiles(std::path::PathBuf);
+
+#[cfg(target_os = "android")]
+async fn google_play_call<T: serde::de::DeserializeOwned>(
+    command: &'static str,
+    args: serde_json::Value,
+    billing: State<'_, AndroidGooglePlayBilling>,
+) -> Result<T, String> {
+    billing.0.run_mobile_plugin_async(command, args).await.map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn google_play_initialize(billing: State<'_, AndroidGooglePlayBilling>) -> Result<serde_json::Value, String> {
+    google_play_call("initialize", serde_json::json!({}), billing).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn google_play_query_subscriptions(billing: State<'_, AndroidGooglePlayBilling>) -> Result<serde_json::Value, String> {
+    google_play_call("querySubscriptions", serde_json::json!({}), billing).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn google_play_query_purchases(billing: State<'_, AndroidGooglePlayBilling>) -> Result<serde_json::Value, String> {
+    google_play_call("queryPurchases", serde_json::json!({}), billing).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn google_play_restore_purchases(billing: State<'_, AndroidGooglePlayBilling>) -> Result<serde_json::Value, String> {
+    google_play_call("restorePurchases", serde_json::json!({}), billing).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn google_play_purchase(
+    base_plan_id: String,
+    obfuscated_account_id: String,
+    old_purchase_token: Option<String>,
+    billing: State<'_, AndroidGooglePlayBilling>,
+) -> Result<serde_json::Value, String> {
+    google_play_call("purchase", serde_json::json!({
+        "basePlanId": base_plan_id,
+        "obfuscatedAccountId": obfuscated_account_id,
+        "oldPurchaseToken": old_purchase_token,
+    }), billing).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn google_play_manage_subscription(billing: State<'_, AndroidGooglePlayBilling>) -> Result<serde_json::Value, String> {
+    google_play_call("manageSubscription", serde_json::json!({}), billing).await
+}
 
 #[cfg(target_os = "android")]
 #[tauri::command]
@@ -364,6 +420,12 @@ pub fn run() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             restart_app,
+            google_play_initialize,
+            google_play_query_subscriptions,
+            google_play_query_purchases,
+            google_play_restore_purchases,
+            google_play_purchase,
+            google_play_manage_subscription,
             native_list_books,
             native_save_book,
             native_delete_book,
@@ -428,6 +490,18 @@ pub fn run() {
                     let handle = api
                         .register_android_plugin("app.autumnreader.reader", "LocalLibraryPlugin")?;
                     app.manage(AndroidLocalLibrary(handle));
+                    Ok(())
+                })
+                .build(),
+        )
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("google-play-billing")
+                .setup(|app, api| {
+                    let handle = api.register_android_plugin(
+                        "app.autumnreader.reader",
+                        "GooglePlayBillingPlugin",
+                    )?;
+                    app.manage(AndroidGooglePlayBilling(handle));
                     Ok(())
                 })
                 .build(),

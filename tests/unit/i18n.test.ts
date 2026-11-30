@@ -3,7 +3,32 @@ import { extraTranslations } from "../../src/i18n-extra";
 import { bookColors, colorName } from "../../src/book-colors";
 import { readerTranslations } from "../../src/i18n-reader";
 import { localTtsTranslations } from "../../src/i18n-local-tts";
+import { planTranslations } from "../../src/i18n-plans";
 
+test("Paddle plan labels are available in every supported language", () => {
+  const keys = ["planTaxNote", "planAnnual", "planSavePercent", "planAutoRenewMonthly", "planAutoRenewAnnual", "planSignInRequired", "planAnnualPrice", "planMonthlyPrice", "planSavingsNote", "planDesktopCheckoutUnavailable", "planPriceUnavailable"] as const;
+  const placeholders = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+  for (const locale of ["en", "es", "it", "fr"] as const) {
+    for (const key of keys) {
+      expect(planTranslations[locale][key].trim(), locale+":"+key).toBeTruthy();
+      expect(placeholders(planTranslations[locale][key]), locale+":"+key).toEqual(placeholders(planTranslations.en[key]));
+    }
+  }
+});
+
+test("Google Play purchase and recovery messages are localized in every supported language", () => {
+  const keys = ["planStoreUnavailable", "planRestore", "planRestoring", "planRestoreResult", "planRestorePending",
+    "planManageGoogle", "planGoogleCheckout", "planGoogleVerifying", "planGoogleVerified", "planGoogleSyncPending",
+    "planGoogleAlreadyOwned", "planGoogleAccountMismatch", "planGoogleRestoreFailed"] as const;
+  const placeholders = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+  for (const locale of ["en", "es", "it", "fr"] as const) {
+    for (const key of keys) {
+      expect(planTranslations[locale][key].trim(), `${locale}:${key}`).toBeTruthy();
+      expect(placeholders(planTranslations[locale][key]), `${locale}:${key}`)
+        .toEqual(placeholders(planTranslations.en[key]));
+    }
+  }
+});
 test("every recently added interface key exists with matching placeholders in all supported languages", () => {
   const english = extraTranslations.en;
   const keys = Object.keys(english).sort();
