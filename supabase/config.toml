@@ -8,18 +8,42 @@ verify_jwt = false
 # Authentication is verified with auth.getUser(token) in the handler.
 verify_jwt = false
 
-[functions.billing-checkout]
+[functions.paddle-checkout]
 # Authentication is verified with auth.getUser(token) in the handler.
 verify_jwt = false
 
-[functions.billing-portal]
+[functions.paddle-pricing]
 # Authentication is verified with auth.getUser(token) in the handler.
 verify_jwt = false
 
-[functions.lemonsqueezy-webhook]
-# Lemon Squeezy authenticates with its webhook signature; this endpoint does not use Supabase JWT auth.
+[functions.paddle-portal]
+# Authentication is verified with auth.getUser(token) in the handler.
+verify_jwt = false
+
+[functions.paddle-webhook]
+# Paddle authenticates with Paddle-Signature; this endpoint does not use Supabase JWT auth.
+verify_jwt = false
+
+[functions.paddle-reconcile]
+# Protected by a dedicated Staging scheduler bearer secret.
 verify_jwt = false
 
 [functions.r2-orphan-collector]
 # Administrative dry-run endpoint protected by R2_ORPHAN_COLLECTOR_SECRET.
+verify_jwt = false
+
+[functions.google-play-verify-purchase]
+# The handler validates the end-user Supabase session itself before consulting Google.
+verify_jwt = false
+
+[functions.google-play-register-account]
+# The handler validates the end-user Supabase session itself.
+verify_jwt = false
+
+[functions.google-play-notifications]
+# Authenticated using Google Pub/Sub OIDC identity tokens.
+verify_jwt = false
+
+[functions.google-play-reconcile]
+# Protected by a dedicated Staging scheduler bearer secret.
 verify_jwt = false
