@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js";
+import { createSupabaseAdminClient } from "./supabase-admin.ts";
 
 export const required = (name: string): string => {
   const value = Deno.env.get(name);
@@ -6,19 +6,25 @@ export const required = (name: string): string => {
   return value;
 };
 
+// Tauri's production WebView origins are fixed by platform. Keep these exact
+// origins available to the signed-in desktop client; do not use wildcards.
+const tauriDesktopOrigins = ["http://tauri.localhost", "tauri://localhost"];
+
 const allowedOrigins = (): Set<string> =>
-  new Set(
-    (Deno.env.get("ALLOWED_ORIGINS") ?? "")
+  new Set([
+    ...tauriDesktopOrigins,
+    ...(Deno.env.get("ALLOWED_ORIGINS") ?? "")
       .split(",")
       .map((value) => value.trim())
       .filter(Boolean),
-  );
+  ]);
 
 export function cors(request: Request): Record<string, string> {
   const origin = request.headers.get("Origin");
   return {
-    "Access-Control-Allow-Origin":
-      origin && allowedOrigins().has(origin) ? origin : "",
+    "Access-Control-Allow-Origin": origin && allowedOrigins().has(origin)
+      ? origin
+      : "",
     "Access-Control-Allow-Headers":
       "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -41,16 +47,7 @@ export function json(
 }
 
 export function admin() {
-  return createClient(
-    required("SUPABASE_URL"),
-    required("SUPABASE_SERVICE_ROLE_KEY"),
-    {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    },
-  );
+  return createSupabaseAdminClient(required("SUPABASE_URL"));
 }
 
 export async function authenticatedUser(
@@ -67,4 +64,4 @@ export async function authenticatedUser(
 }
 
 export type PaidPlan = "premium";
-export type BillingPeriod = "monthly" | "lifetime";
+export type BillingPeriod = "monthly" | "annual";
