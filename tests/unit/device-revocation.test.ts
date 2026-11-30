@@ -25,7 +25,13 @@ test("revoked device sessions cannot re-register or use cloud RPCs, but a new si
       grant usage on schema storage to anon,authenticated;
       grant select on storage.objects to anon;
       grant select,insert,update,delete on storage.objects to authenticated;`);
-    for (const file of readdirSync("supabase/migrations").filter(name => name.endsWith(".sql")).sort())
+    // PGlite lacks Supabase-managed pg_cron/pg_net extensions. Keep scheduler DDL
+    // out of this device-RLS fixture; validate those migrations with Supabase tooling.
+    const schedulerMigrations = new Set([
+      "202611260004_schedule_paddle_reconciliation.sql",
+      "202611270003_paddle_live_reconciliation_schedule.sql",
+    ]);
+    for (const file of readdirSync("supabase/migrations").filter(name => name.endsWith(".sql") && !schedulerMigrations.has(name)).sort())
       await db.exec(readFileSync(`supabase/migrations/${file}`,"utf8"));
     await db.exec(`insert into auth.users(id) values('${user}'); set role authenticated;
       select set_config('request.jwt.claim.sub','${user}',false);`);
