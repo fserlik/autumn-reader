@@ -3,11 +3,16 @@ import { t } from "../i18n";
 import type { Database } from "./types";
 import { CloudError } from "./errors";
 
+export function authStorageKey(environment: string | undefined, projectRef: string | undefined): string {
+  if (environment === "staging")
+    return `autumn-auth-staging-${projectRef && /^[a-z0-9-]{6,40}$/i.test(projectRef) ? projectRef : "unconfigured"}`;
+  // Keep the existing Production key stable so current signed-in users retain
+  // their session. Staging builds always get their own key above.
+  return "autumn-auth";
+}
+
 const url = import.meta.env.VITE_SUPABASE_URL?.trim();
-const key = (
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  import.meta.env.VITE_SUPABASE_ANON_KEY
-)?.trim();
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
 export const cloudConfigured = Boolean(url && key);
 /** Public connection details used only by the lightweight reachability probe. */
 export const cloudHealthUrl = url ? `${url.replace(/\/$/, "")}/auth/v1/health` : null;
@@ -21,7 +26,7 @@ export function cloud(): SupabaseClient<Database> {
       autoRefreshToken: true,
       detectSessionInUrl: false,
       flowType: "pkce",
-      storageKey: "autumn-auth",
+      storageKey: authStorageKey(import.meta.env.VITE_APP_ENV, import.meta.env.VITE_SUPABASE_PROJECT_REF),
       experimental: { appendPkceFlowIdToRedirects: true },
     },
   }));

@@ -3,7 +3,7 @@ import { assertEquals, assert } from "jsr:@std/assert@1";
 import { mock as nodeMock } from "node:test";
 import JSZip from "npm:jszip@3.10.1";
 Deno.env.set("SUPABASE_URL", "https://example.supabase.co");
-Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-service-key");
+Deno.env.set("SUPABASE_SECRET_KEYS", '{"default":"sb_secret_synthetic"}');
 Deno.env.set("R2_ACCOUNT_ID", "0".repeat(32));
 Deno.env.set("R2_ACCESS_KEY_ID", "dummy-access");
 Deno.env.set("R2_SECRET_ACCESS_KEY", "dummy-secret");
