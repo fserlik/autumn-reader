@@ -289,10 +289,13 @@ test("EPUB TTS starts at the first text visible on the current reading page", as
   if (info.project.name === "android") await page.setViewportSize({ width: 375, height: 667 });
   await page.locator("#file-input").setInputFiles({ name: "Visible.epub", mimeType: "application/epub+zip", buffer: await epubFixture("visible", "Visible") });
   await expect(page.locator("#reader-content .epub-frame iframe")).toBeVisible();
+  const nextPage = page.locator("#next-button");
   for (let turn = 0; turn < 2; turn += 1) {
+    await expect(nextPage).toBeEnabled();
     const before = await saved(page);
-    await page.locator("#next-button").click();
-    await expect.poll(async () => (await saved(page)).cfi).not.toBe(before.cfi);
+    await nextPage.click();
+    await expect.poll(async () => (await saved(page)).cfi, { timeout: 10000 }).not.toBe(before.cfi);
+    await expect(nextPage).toBeEnabled();
   }
   await page.locator(info.project.name === "desktop" ? "#reader-tts-tab" : "#speech-toggle").click();
   const expected = await firstVisibleEpubPassage(page);

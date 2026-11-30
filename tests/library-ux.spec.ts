@@ -142,7 +142,10 @@ test("grid cards expose the list reading-state selector and keep state in sync",
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    const geometry = await card.locator(".library-book-controls").evaluate(controls => {
+    const controls = card.locator(".library-book-controls");
+    await expect(controls).toBeVisible();
+    await expect.poll(() => controls.evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThan(0);
+    const geometry = await controls.evaluate(controls => {
       const box = controls.getBoundingClientRect();
       const selectors = [...controls.children].filter(child => child.matches(".book-status-menu, .book-folder-control"));
       return { width: box.width, scrollWidth: controls.scrollWidth,
