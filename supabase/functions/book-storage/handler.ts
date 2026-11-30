@@ -1,5 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js";
 import { AwsClient } from "npm:aws4fetch";
+import { createSupabaseAdminClient } from "../_shared/supabase-admin.ts";
 import {
   MAX_CLOUD_BOOK_BYTES,
   validHash,
@@ -91,11 +91,7 @@ const origins = new Set(
     .filter(Boolean),
 );
 const admin = () =>
-  createClient<BackendDatabase>(
-    required("SUPABASE_URL"),
-    required("SUPABASE_SERVICE_ROLE_KEY"),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  createSupabaseAdminClient<BackendDatabase>(required("SUPABASE_URL"));
 const signer = () =>
   new AwsClient({
     accessKeyId: required("R2_ACCESS_KEY_ID"),

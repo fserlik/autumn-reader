@@ -10,6 +10,7 @@ export type PlanFeature = "advanced_themes" | "advanced_stats";
 export interface PlanDefinition {
   code: PlanCode;
   monthly_usd_cents: number;
+  annual_usd_cents: number | null;
   lifetime_usd_cents: number | null;
   cloud_bytes: number;
   max_devices: number | null;
@@ -32,7 +33,7 @@ export interface AccountPlan extends PlanDefinition {
   grace_until: string | null;
   active_devices: number;
   cancel_at_period_end: boolean;
-  provider: "lemonsqueezy" | "google_play" | "apple" | "microsoft_store" | "manual" | null;
+  provider: "paddle" | "google_play" | "apple" | "microsoft_store" | "manual" | null;
 }
 interface EntitlementResponse {
   plan: PlanCode;
@@ -66,6 +67,7 @@ const canonicalCatalog: Record<PlanCode, PlanDefinition> = {
   free: {
     code: "free",
     monthly_usd_cents: 0,
+    annual_usd_cents: null,
     lifetime_usd_cents: null,
     cloud_bytes: CLOUD_STORAGE_BYTES.free,
     max_devices: 2,
@@ -79,8 +81,9 @@ const canonicalCatalog: Record<PlanCode, PlanDefinition> = {
   },
   premium: {
     code: "premium",
-    monthly_usd_cents: 599,
-    lifetime_usd_cents: 11_999,
+    monthly_usd_cents: 399,
+    annual_usd_cents: 3_499,
+    lifetime_usd_cents: null,
     cloud_bytes: CLOUD_STORAGE_BYTES.premium,
     max_devices: null,
     advanced_themes: true,
@@ -107,9 +110,12 @@ function normalizePlan(value: unknown, code: PlanCode): PlanDefinition {
   return {
     code,
     monthly_usd_cents: finiteNumber(source.monthly_usd_cents, fallback.monthly_usd_cents),
+    annual_usd_cents: code === "free" || source.annual_usd_cents == null
+      ? fallback.annual_usd_cents
+      : finiteNumber(source.annual_usd_cents, fallback.annual_usd_cents ?? 0),
     lifetime_usd_cents: code === "free"
       ? null
-      : finiteNumber(source.lifetime_usd_cents, fallback.lifetime_usd_cents ?? 0),
+      : source.lifetime_usd_cents == null ? null : finiteNumber(source.lifetime_usd_cents, fallback.lifetime_usd_cents ?? 0),
     cloud_bytes: finiteNumber(source.cloud_bytes, fallback.cloud_bytes),
     max_devices: maxDevices,
     advanced_themes: typeof source.advanced_themes === "boolean" ? source.advanced_themes : fallback.advanced_themes,
@@ -157,6 +163,7 @@ export const plans = {
     current = {
       code: value.plan,
       monthly_usd_cents: 0,
+      annual_usd_cents: null,
       lifetime_usd_cents: null,
       cloud_bytes: value.cloudStorageBytes,
       max_devices: value.maxDevices,

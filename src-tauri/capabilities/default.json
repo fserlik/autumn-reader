@@ -22,7 +22,9 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         { "url": "https://*.supabase.co/**" },
-        { "url": "https://*.lemonsqueezy.com/**" },
+        { "url": "https://customer-portal.paddle.com/**" },
+        { "url": "https://buyer-portal.paddle.com/**" },
+        { "url": "https://autumnreader.lat/checkout.html*" },
         { "url": "https://autumnreader.lat/**" },
         { "url": "https://*.autumnreader.lat/**" }
       ]

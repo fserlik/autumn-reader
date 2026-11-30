@@ -122,12 +122,14 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
   const activeDevices = deviceRegistry.active;
   const planCatalog = [
     {code:"free",monthly_usd_cents:0,lifetime_usd_cents:null,cloud_bytes:500000000,max_devices:2,advanced_themes:false,advanced_stats:false,translation_monthly_characters:2000,cloud_tts_monthly_characters:0},
-    {code:"premium",monthly_usd_cents:599,lifetime_usd_cents:11999,cloud_bytes:10000000000,max_devices:null,advanced_themes:true,advanced_stats:true,translation_monthly_characters:20000,cloud_tts_monthly_characters:0},
+    {code:"premium",monthly_usd_cents:399,annual_usd_cents:3499,lifetime_usd_cents:null,cloud_bytes:10000000000,max_devices:null,advanced_themes:true,advanced_stats:true,translation_monthly_characters:20000,cloud_tts_monthly_characters:0},
   ] as const;
   let planCatalogResponse: unknown[] | null = null;
+  let checkoutAvailable = false;
+  let paddlePricingAvailable = true;
   const billingCheckoutRequests: Array<{ plan: string; billingPeriod: string }> = [];
   let planCode: "free"|"premium" = "free";
-  let planProvider: "lemonsqueezy"|"google_play"|"apple"|"microsoft_store"|"manual"|null = null;
+  let planProvider: "paddle"|"google_play"|"apple"|"microsoft_store"|"manual"|null = null;
   let cloudRemoved = false;
   let removeRequests = 0;
   let passwordFailure: "current" | "weak" | null = null;
@@ -338,7 +340,7 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
         billingPeriod:planCode==="free"?null:"monthly",currentPeriodStart:null,
         purchaseType:planCode==="free"?null:"monthly",
         currentPeriodEnd:planCode==="free"?null:new Date(Date.now()+30*86400000).toISOString(),
-        cancelAtPeriodEnd:false,provider:planCode==="free"?null:planProvider??"lemonsqueezy",
+        cancelAtPeriodEnd:false,provider:planCode==="free"?null:planProvider??"paddle",
         activeDevices:activeDevices.get(current)?.size??0,accessSource:planCode==="free"?"free":"subscription",
       };
     }
@@ -407,11 +409,23 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
       const action = req.postDataJSON() as { action?: string };
       if (action.action === "usage") data = {plan:planCode,includedCharacters:planCode==="premium"?20000:2000,usedCharacters:planCode==="premium"?1250:250,remainingCharacters:planCode==="premium"?18750:1750,cycleStartsAt:timestamp,resetsAt:new Date(Date.now()+20*86400000).toISOString(),serviceAvailable:true,globalLimitReached:false,providerUsageVerified:true};
       else data = {translatedText:"Texto traducido",detectedSourceLanguage:"EN"};
-    } else if (url.pathname.includes("/functions/v1/billing-portal")) {
-      data={portalUrl:"https://app.lemonsqueezy.com/my-orders/test-session"};
-    } else if (url.pathname.includes("/functions/v1/billing-checkout")) {
-      billingCheckoutRequests.push(req.postDataJSON() as { plan: string; billingPeriod: string });
-      data={checkoutUrl:"https://autumn-reader.lemonsqueezy.com/buy/test-session"};
+    } else if (url.pathname.includes("/functions/v1/google-play-register-account")) {
+      data = { obfuscatedAccountId: "test-account-link" };
+    } else if (url.pathname.includes("/functions/v1/google-play-verify-purchase")) {
+      planCode = "premium"; planProvider = "google_play";
+      data = { verified: true, status: "active", basePlanId: "annual" };
+    } else if (url.pathname.includes("/functions/v1/paddle-portal")) {
+      data={portalUrl:"https://customer-portal.paddle.com/test-session"};
+    } else if (url.pathname.includes("/functions/v1/paddle-pricing")) {
+      if (paddlePricingAvailable) data={currencyCode:"USD",prices:{monthly:{amount:"US$3.99",tax:""},annual:{amount:"US$34.99",tax:""}}};
+      else {
+        await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({code:"billing_provider_unavailable"}),headers:{"Access-Control-Allow-Origin":"*"}});
+        return;
+      }
+    } else if (url.pathname.includes("/functions/v1/paddle-checkout")) {
+      const payload = req.postDataJSON() as { plan?: string; billingPeriod?: string; checkAvailability?: boolean };
+      if (payload.checkAvailability) data={available:checkoutAvailable};
+      else { billingCheckoutRequests.push({plan:payload.plan??"",billingPeriod:payload.billingPeriod??""}); data={checkoutUrl:"https://autumnreader.lat/sandbox-checkout.html?_ptxn=txn_test"}; }
     } else if (url.pathname.includes("/functions/v1/book-storage")) {
       const action = req.postDataJSON() as { action: string; bookId?: string };
       if (action.action === "remove") {
@@ -535,9 +549,11 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
     set prepareFailures(value:number) { prepareFailures = value; },
     setQuota(value:{used_books:number;used_bytes:number;max_bytes:number;active_pending_uploads:number;reserved_bytes:number}) { quotaOverride=value; },
     setPlanCatalogResponse(value: unknown[]) { planCatalogResponse = value; },
+    setCheckoutAvailable(value: boolean) { checkoutAvailable=value; },
+    setPaddlePricingAvailable(value: boolean) { paddlePricingAvailable=value; },
     billingCheckoutRequests,
-    setPlan(value:"free"|"premium") { planCode=value;planProvider=value==="free"?null:"lemonsqueezy";quotaOverride=undefined; },
-    setPlanProvider(value:"lemonsqueezy"|"google_play"|"apple"|"microsoft_store"|"manual"|null) { planProvider=value; },
+    setPlan(value:"free"|"premium") { planCode=value;planProvider=value==="free"?null:"paddle";quotaOverride=undefined; },
+    setPlanProvider(value:"paddle"|"google_play"|"apple"|"microsoft_store"|"manual"|null) { planProvider=value; },
     get registeredUsername() { return registeredUsername; },
     verifyTypes,
     verifyRequests,

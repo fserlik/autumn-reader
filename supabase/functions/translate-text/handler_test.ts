@@ -2,7 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { handleTranslationRequest } from "./handler.ts";
 
 for(const [key,value] of Object.entries({
-  SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"test-admin",
+  SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEYS:'{"default":"sb_secret_synthetic"}',
   DEEPL_AUTH_KEY:"private-provider-key",DEEPL_API_PLAN:"developer-free",DEEPL_API_ENDPOINT:"https://api-free.deepl.com",
   DEEPL_GLOBAL_MONTHLY_CHARACTER_LIMIT:"250000",DEEPL_MONTHLY_BUDGET_USD:"0",
   DEEPL_LIFETIME_CHARACTER_LIMIT:"1000000",DEEPL_LIFETIME_USED_BASELINE:"12500",

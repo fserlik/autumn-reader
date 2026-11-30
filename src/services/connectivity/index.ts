@@ -1,7 +1,5 @@
 const cloudUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
-const cloudPublishableKey = (
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY
-)?.trim() || null;
+const cloudPublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() || null;
 const cloudConfigured = Boolean(cloudUrl && cloudPublishableKey);
 const cloudHealthUrl = cloudUrl ? `${cloudUrl.replace(/\/$/, "")}/auth/v1/health` : null;
 
@@ -40,7 +38,7 @@ async function probe(timeoutMs: number): Promise<ConnectivityState> {
   const checkedAt = Date.now();
   if (!navigator.onLine) return { status: "offline", checkedAt, reason: "browser" };
   if (!cloudConfigured || !cloudHealthUrl || !cloudPublishableKey)
-    return { status: "online", checkedAt, reason: null };
+    return { status: "offline", checkedAt, reason: "service" };
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort("timeout"), timeoutMs);
   try {

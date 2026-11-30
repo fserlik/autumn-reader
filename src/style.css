@@ -2127,6 +2127,7 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .plan-comparison-dialog .plan-dialog-management:empty { display: none; }
 .plan-comparison-dialog .plan-manage-subscription { min-height: 42px; }
 .plan-comparison-dialog .plan-manage-subscription:disabled { cursor: wait; opacity: .65; }
+.plan-comparison-dialog .plan-legacy-manage { margin: 0; color: var(--muted); font-size: 12px; text-align: end; }
 .plan-comparison-dialog .plan-cards { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 18px; padding: 20px 24px 12px; overflow-y: auto; overscroll-behavior: contain; }
 .plan-comparison-dialog .plan-card { position: relative; padding: 18px; border-radius: 9px; background: var(--surface); box-shadow: none; }
 .plan-comparison-dialog .plan-card-featured { padding: 16px 17px 17px; border-width: 1px; border-top-width: 3px; }
@@ -2146,6 +2147,8 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .plan-comparison-dialog .plan-card li strong { min-width: 0; overflow-wrap: anywhere; }
 .plan-comparison-dialog .plan-purchase-actions button { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 7px; background: var(--accent); color: #fff8ef; font: 600 14px Georgia, serif; }
 .plan-comparison-dialog .plan-card[data-plan="premium"] .plan-purchase-actions button:not(:disabled) { border-color: var(--burgundy); background: var(--burgundy); }
+.plan-comparison-dialog .plan-savings { display: block; min-height: 1.4em; margin: 0 0 8px; color: var(--accent-dark); font: 600 12px/1.4 Georgia,serif; text-align: center; }
+.plan-comparison-dialog .plan-restore { justify-self: start; padding: 5px 0; }
 .plan-comparison-dialog .plan-purchase-actions button:disabled { border-color: var(--line); background: var(--surface-alt); color: var(--muted); cursor: default; }
 .plan-comparison-dialog .plan-message { margin: 0; padding: 0 24px 16px; }
 .plan-comparison-dialog .plan-message:empty { display: none; }
