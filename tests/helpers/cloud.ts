@@ -409,6 +409,11 @@ export async function mockCloud(page: Page, emptyLibrary = false, cloudFile?: Bu
       const action = req.postDataJSON() as { action?: string };
       if (action.action === "usage") data = {plan:planCode,includedCharacters:planCode==="premium"?20000:2000,usedCharacters:planCode==="premium"?1250:250,remainingCharacters:planCode==="premium"?18750:1750,cycleStartsAt:timestamp,resetsAt:new Date(Date.now()+20*86400000).toISOString(),serviceAvailable:true,globalLimitReached:false,providerUsageVerified:true};
       else data = {translatedText:"Texto traducido",detectedSourceLanguage:"EN"};
+    } else if (url.pathname.includes("/functions/v1/google-play-register-account")) {
+      data = { obfuscatedAccountId: "test-account-link" };
+    } else if (url.pathname.includes("/functions/v1/google-play-verify-purchase")) {
+      planCode = "premium"; planProvider = "google_play";
+      data = { verified: true, status: "active", basePlanId: "annual" };
     } else if (url.pathname.includes("/functions/v1/paddle-portal")) {
       data={portalUrl:"https://customer-portal.paddle.com/test-session"};
     } else if (url.pathname.includes("/functions/v1/paddle-pricing")) {

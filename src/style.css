@@ -2148,6 +2148,7 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 .plan-comparison-dialog .plan-purchase-actions button { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 7px; background: var(--accent); color: #fff8ef; font: 600 14px Georgia, serif; }
 .plan-comparison-dialog .plan-card[data-plan="premium"] .plan-purchase-actions button:not(:disabled) { border-color: var(--burgundy); background: var(--burgundy); }
 .plan-comparison-dialog .plan-savings { display: block; min-height: 1.4em; margin: 0 0 8px; color: var(--accent-dark); font: 600 12px/1.4 Georgia,serif; text-align: center; }
+.plan-comparison-dialog .plan-restore { justify-self: start; padding: 5px 0; }
 .plan-comparison-dialog .plan-purchase-actions button:disabled { border-color: var(--line); background: var(--surface-alt); color: var(--muted); cursor: default; }
 .plan-comparison-dialog .plan-message { margin: 0; padding: 0 24px 16px; }
 .plan-comparison-dialog .plan-message:empty { display: none; }

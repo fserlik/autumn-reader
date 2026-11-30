@@ -150,20 +150,64 @@ test("Windows recognizes Google Play Premium from shared entitlements without st
   expect(cloud.billingCheckoutRequests).toHaveLength(0);
 });
 
-test("Android Tauri never offers Paddle checkout", async ({ page }, testInfo) => {
+test("Android Tauri uses Google Play offers and purchase flow without calling Paddle", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "android", "Android-only platform check.");
-  await page.addInitScript(() => Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: false }));
+  await page.addInitScript(() => {
+    const testWindow = window as typeof window & {
+      __TAURI_INTERNALS__?: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> };
+      __autumnPlayCommands?: Array<{ command: string; args?: Record<string, unknown> }>;
+    };
+    testWindow.__autumnPlayCommands = [];
+    Object.defineProperty(window, "isTauri", { value: true, configurable: false });
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+      configurable: true,
+    });
+    testWindow.__TAURI_INTERNALS__ = {
+      invoke: async (command, args = {}) => {
+        testWindow.__autumnPlayCommands!.push({ command, args });
+        if (command === "google_play_query_subscriptions") return { available: true, offers: [
+          { productId: "autumn_pro", basePlanId: "monthly", offerToken: "monthly-offer", pricingPhases: [{ formattedPrice: "US$3.99", currencyCode: "USD", priceAmountMicros: 3_990_000, billingPeriod: "P1M" }] },
+          { productId: "autumn_pro", basePlanId: "annual", offerToken: "annual-offer", pricingPhases: [{ formattedPrice: "US$34.99", currencyCode: "USD", priceAmountMicros: 34_990_000, billingPeriod: "P1Y" }] },
+        ] };
+        if (command === "google_play_query_purchases" || command === "google_play_restore_purchases")
+          return { available: true, purchases: [] };
+        if (command === "google_play_purchase") return { purchases: [{
+          products: ["autumn_pro"], purchaseToken: "opaque-annual-token", purchaseState: 1,
+          isAcknowledged: false, isAutoRenewing: true, purchaseTime: 1_790_000_000_000,
+          obfuscatedAccountId: args.obfuscatedAccountId ?? null,
+        }] };
+        if (command === "google_play_manage_subscription") return {};
+        throw new Error(`unexpected native command: ${command}`);
+      },
+    };
+  });
   const paddleRequests: string[] = [];
   page.on("request", request => { if (request.url().includes("/functions/v1/paddle-")) paddleRequests.push(request.url()); });
-  await mockCloud(page, true);
+  const cloud = await mockCloud(page, true);
   await page.goto("/"); await login(page);
   await page.locator('.nav-button[data-view="settings"]').click();
   await page.locator("#settings-account-tab").click();
   await page.locator(".plan-compare").click();
-  await expect(page.locator(".plan-message")).toContainText("Android");
-  await expect(page.locator(".plan-card-featured .plan-price-choice").first()).toBeDisabled();
-  await expect(page.locator(".plan-card-featured .plan-price-choice").last()).toBeDisabled();
-  await expect(page.locator(".plan-card-featured .plan-purchase-actions button")).toBeDisabled();
+  await expect(page.locator(".plan-dialog-intro")).toContainText("Google Play");
+  await expect(page.locator(".plan-dialog-intro")).not.toContainText("Paddle");
+  const premium = page.locator('.plan-card[data-plan="premium"]');
+  await expect(premium.locator(".plan-price-choice").first()).toContainText("US$3.99");
+  await expect(premium.locator(".plan-price-choice").last()).toContainText("US$34.99");
+  await expect(page.locator(".plan-comparison-dialog .plan-restore")).toBeVisible();
+  await premium.locator(".plan-price-choice").last().click();
+  const purchase = premium.locator(".plan-purchase-actions button");
+  await expect(purchase).toBeEnabled();
+  await purchase.click();
+  await expect(page.locator(".plan-name")).toHaveText("Autumn Pro");
+  await expect(page.locator(".plan-message")).toContainText("Compra verificada");
+  await expect(page.locator(".plan-message")).not.toContainText("Paddle");
+  const nativeCalls = await page.evaluate(() =>
+    (window as typeof window & { __autumnPlayCommands?: Array<{ command: string; args?: Record<string, unknown> }> }).__autumnPlayCommands ?? [],
+  );
+  expect(nativeCalls.map(call => call.command)).toContain("google_play_query_subscriptions");
+  expect(nativeCalls.find(call => call.command === "google_play_purchase")?.args?.basePlanId).toBe("annual");
+  expect(cloud.billingCheckoutRequests).toHaveLength(0);
   expect(paddleRequests).toHaveLength(0);
 });
 
@@ -257,7 +301,7 @@ test("desktop prices never fall back to the static catalog when Paddle pricing f
 });
 
 test("the two-plan comparison fits every supported language in light and dark themes", async ({ browser }, testInfo) => {
-  test.skip(testInfo.project.name === "android", "Paddle checkout is not offered on Android.");
+  const android = testInfo.project.name === "android";
   const labels = {
     en: { free: "Free", monthly: "/month", annual: "/year", premium: "Autumn Pro", unavailable: "Price unavailable" },
     es: { free: "Gratis", monthly: "/mes", annual: "/año", premium: "Autumn Pro", unavailable: "Precio no disponible" },
@@ -265,9 +309,26 @@ test("the two-plan comparison fits every supported language in light and dark th
     fr: { free: "Gratuit", monthly: "/mois", annual: "/an", premium: "Autumn Pro", unavailable: "Prix indisponible" },
   };
   for (const [locale, expected] of Object.entries(labels)) {
-    const context = await browser.newContext({ viewport: testInfo.project.name === "android" ? { width: 390, height: 844 } : { width: 1200, height: 800 }, isMobile: testInfo.project.name === "android", hasTouch: testInfo.project.name === "android" });
+    const context = await browser.newContext({
+      viewport: android ? { width: 390, height: 844 } : { width: 1200, height: 800 },
+      isMobile: android, hasTouch: android,
+      ...(android ? { userAgent: "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36" } : {}),
+    });
     try {
       await context.addInitScript(value => localStorage.setItem("autumn-language", value), locale);
+      if (android) await context.addInitScript(() => {
+        Object.defineProperty(window, "isTauri", { value: true, configurable: false });
+        (window as typeof window & { __TAURI_INTERNALS__?: { invoke(command: string): Promise<unknown> } }).__TAURI_INTERNALS__ = {
+          invoke: async command => {
+            if (command === "google_play_query_subscriptions") return { available: true, offers: [
+              { productId: "autumn_pro", basePlanId: "monthly", offerToken: "monthly", pricingPhases: [{ formattedPrice: "US$3.99", currencyCode: "USD", priceAmountMicros: 3_990_000, billingPeriod: "P1M" }] },
+              { productId: "autumn_pro", basePlanId: "annual", offerToken: "annual", pricingPhases: [{ formattedPrice: "US$34.99", currencyCode: "USD", priceAmountMicros: 34_990_000, billingPeriod: "P1Y" }] },
+            ] };
+            if (command === "google_play_restore_purchases" || command === "google_play_query_purchases") return { available: true, purchases: [] };
+            throw new Error(`unexpected native command: ${command}`);
+          },
+        };
+      });
       const page = await context.newPage();
       const cloud = await mockCloud(page, true);
       await page.goto("/"); await login(page);
@@ -287,21 +348,25 @@ test("the two-plan comparison fits every supported language in light and dark th
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`plans-${locale}-light.png`), fullPage: true });
       await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
       const dark = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
       expect(dark).not.toBe(light);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-      await dialog.locator(".note-close").click();
-      cloud.setCheckoutAvailable(true);
-      cloud.setPaddlePricingAvailable(false);
-      await page.locator(".plan-compare").click();
-      const unavailable = page.locator('[data-plan="premium"] .plan-price-choice');
-      await expect(unavailable.nth(0)).toContainText(expected.unavailable);
-      await expect(unavailable.nth(1)).toContainText(expected.unavailable);
-      await expect(page.locator('[data-plan="premium"] .plan-purchase-actions button')).toBeDisabled();
-      const unavailableBounds = await page.locator(".plan-comparison-dialog").boundingBox();
-      expect(unavailableBounds).not.toBeNull();
-      expect(unavailableBounds!.x + unavailableBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      await page.screenshot({ path: testInfo.outputPath(`plans-${locale}-dark.png`), fullPage: true });
+      if (!android) {
+        await dialog.locator(".note-close").click();
+        cloud.setCheckoutAvailable(true);
+        cloud.setPaddlePricingAvailable(false);
+        await page.locator(".plan-compare").click();
+        const unavailable = page.locator('[data-plan="premium"] .plan-price-choice');
+        await expect(unavailable.nth(0)).toContainText(expected.unavailable);
+        await expect(unavailable.nth(1)).toContainText(expected.unavailable);
+        await expect(page.locator('[data-plan="premium"] .plan-purchase-actions button')).toBeDisabled();
+        const unavailableBounds = await page.locator(".plan-comparison-dialog").boundingBox();
+        expect(unavailableBounds).not.toBeNull();
+        expect(unavailableBounds!.x + unavailableBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      }
     } finally { await context.close(); }
   }
 });
