@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, afterAll, expect, test } from "vitest";
 
@@ -41,8 +41,8 @@ beforeAll(async () => {
   ) values($1,'pro','active','annual','microsoft_store','legacy-store-sub',now()+interval '1 year')`,[legacyStoreUser]);
   try { await db.exec(migration("202610040001_provider_agnostic_billing.sql")); }
   catch (error) { throw new Error(`Migration 202610040001_provider_agnostic_billing.sql: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
-  try { await db.exec(migration("202610060001_lemonsqueezy_billing.sql")); }
-  catch (error) { throw new Error(`Migration 202610060001_lemonsqueezy_billing.sql: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
+  try { await db.exec(migration(readdirSync("supabase/migrations").find(name => name.startsWith("202610060001_") && name.endsWith(".sql"))!)); }
+  catch (error) { throw new Error(`Legacy billing schema migration: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
   try { await db.exec(migration("202610100001_premium_ai_speech.sql")); }
   catch (error) { throw new Error(`Migration 202610100001_premium_ai_speech.sql: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
   try { await db.exec(migration("202610130001_reduce_paid_plan_storage.sql")); }
@@ -56,6 +56,10 @@ beforeAll(async () => {
     try { await db.exec(migration(name)); }
     catch (error) { throw new Error(`Migration ${name}: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
   }
+  try { await db.exec(migration("202611260001_paddle_billing.sql")); }
+  catch (error) { throw new Error(`Paddle billing migration: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
+  try { await db.exec(migration("202611260003_paddle_reconciliation_budget.sql")); }
+  catch (error) { throw new Error(`Paddle reconciliation migration: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
   await db.query("insert into auth.users(id) values($1),($2)",[a,b]);
 }, 40000);
 afterAll(async () => db.close());
@@ -97,7 +101,7 @@ test("public catalog exposes only Free and Premium while historical rows remain 
     const device=randomUUID(); await db.query("select public.register_device($1,$2,'web','Catalog test')",[device,device]);
     const publicCatalog=(await db.query<{value:Array<{code:string;lifetime_usd_cents:number|null}>}>("select public.plan_catalog() as value")).rows[0].value;
     expect(publicCatalog.map(plan=>plan.code)).toEqual(["free","premium"]);
-    expect(publicCatalog[1].lifetime_usd_cents).toBe(11999);
+    expect(publicCatalog[1].lifetime_usd_cents).toBe(null);
     const usage=(await db.query<{value:Record<string,number|string>}>("select public.library_quota() as value")).rows[0].value;
     expect(usage).toMatchObject({used_books:55,used_bytes:5500,max_bytes:500000000,plan:"free"});
     expect(usage).not.toHaveProperty("max_books");
@@ -243,96 +247,11 @@ test("migration preserves an archived valid Microsoft Store right as Premium",as
   expect((await db.query<{code:string}>("select private.effective_plan_code($1) as code",[legacyStoreUser])).rows[0].code).toBe("premium");
 });
 
-test("billing webhooks are atomic, idempotent and ignore stale state",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
-  const event=(id:string,occurred:string,status:string,plan:string)=>db.query<{value:boolean}>(`
-    select public.process_billing_event(
-      'lemonsqueezy',$1,'subscription.updated',$2,$3,'ls_customer_test','ls_subscription_test',$4,'monthly',$5,
-      $2,$2::timestamptz+interval '1 month',false
-    ) as value`,[id,occurred,owner,plan,status]);
-  await db.exec("set role service_role");
-  try {
-    const latest=new Date().toISOString();
-    expect((await event("evt_latest",latest,"active","pro")).rows[0].value).toBe(true);
-    expect((await event("evt_latest",latest,"active","plus")).rows[0].value).toBe(false);
-    const stale=new Date(Date.parse(latest)-60_000).toISOString();
-    expect((await event("evt_stale",stale,"canceled","plus")).rows[0].value).toBe(true);
-    const row=(await db.query<{plan:string;status:string}>("select plan,status from private.subscriptions where user_id=$1",[owner])).rows[0];
-    expect(row).toEqual({plan:"pro",status:"active"});
-    expect((await db.query<{count:number}>("select count(*)::integer as count from private.billing_webhook_events where provider='lemonsqueezy'")).rows[0].count).toBeGreaterThanOrEqual(2);
-  } finally { await db.exec("reset role"); }
-});
-
-test("lifetime and monthly grants coexist; refunding Lifetime preserves the subscription",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
-  await db.exec("set role service_role");
-  try {
-    const purchased=new Date(Date.now()-60_000).toISOString();
-    expect((await db.query<{value:boolean}>(`select public.process_lifetime_order(
-      'order_created:life-1','order_created',$1,$2,'customer-life','order-life','paid'
-    ) as value`,[purchased,owner])).rows[0].value).toBe(true);
-    expect((await db.query<{value:boolean}>(`select public.process_lifetime_order(
-      'order_created:life-1','order_created',$1,$2,'customer-life','order-life','paid'
-    ) as value`,[purchased,owner])).rows[0].value).toBe(false);
-
-    await db.query(`select public.process_billing_event(
-      'lemonsqueezy','subscription_delayed','subscription_updated',now(),$1,
-      'customer-life','subscription-monthly','premium','monthly','active',now(),now()+interval '1 month',false
-    )`,[owner]);
-    expect((await db.query<{count:number}>("select count(*)::integer count from private.access_grants where user_id=$1 and status='active'",[owner])).rows[0].count).toBe(2);
-    await db.query(`select public.process_lifetime_order(
-      'order_refunded:life-1','order_refunded',now(),$1,'customer-life','order-life','refunded'
-    )`,[owner]);
-    expect((await db.query<{count:number}>("select count(*)::integer count from private.access_grants where user_id=$1 and status='active'",[owner])).rows[0].count).toBe(1);
-    await db.query(`select public.process_lifetime_order(
-      'order_created:life-2','order_created',now(),$1,'customer-life','order-life-2','paid'
-    )`,[owner]);
-    expect((await db.query<{value:boolean}>("select public.revoke_purchase_access('lemonsqueezy','order-life-2','chargeback',now()) value")).rows[0].value).toBe(true);
-    expect((await db.query<{value:boolean}>("select public.revoke_purchase_access('lemonsqueezy','order-life-2','chargeback',now()) value")).rows[0].value).toBe(false);
-    expect((await db.query<{count:number}>("select count(*)::integer count from private.access_grants where user_id=$1 and status='active'",[owner])).rows[0].count).toBe(1);
-    await db.exec("reset role");
-    expect((await db.query<{code:string}>("select private.effective_plan_code($1) as code",[owner])).rows[0].code).toBe("premium");
-  } finally { await db.exec("reset role"); }
-});
-
-test("verified lifecycle events renew, change plan, schedule cancellation and preserve payment-failure grace",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
-  const subscription=(id:string,occurred:string,plan:string,period:string,status:string,cancel=false)=>db.query<{value:boolean}>(`
-    select public.process_billing_event(
-      'lemonsqueezy',$1,'subscription.updated',$2,$3,'ls_customer_lifecycle','ls_subscription_lifecycle',$4,$5,$6,
-      $2,$2::timestamptz+case when $5='annual' then interval '1 year' else interval '1 month' end,$7
-    ) as value`,[id,occurred,owner,plan,period,status,cancel]);
-  await db.exec("set role service_role");
-  try {
-    const created=new Date(Date.now()-180_000).toISOString();
-    const upgraded=new Date(Date.now()-120_000).toISOString();
-    const renewed=new Date(Date.now()-60_000).toISOString();
-    expect((await subscription("evt_plus_created",created,"plus","monthly","active")).rows[0].value).toBe(true);
-    expect((await subscription("evt_pro_upgrade",upgraded,"pro","annual","active")).rows[0].value).toBe(true);
-    expect((await subscription("evt_pro_renewed",renewed,"pro","annual","active",true)).rows[0].value).toBe(true);
-    let row=(await db.query<{plan:string;billing_period:string;status:string;cancel_at_period_end:boolean}>(
-      "select plan,billing_period,status,cancel_at_period_end from private.subscriptions where user_id=$1",[owner])).rows[0];
-    expect(row).toEqual({plan:"pro",billing_period:"annual",status:"active",cancel_at_period_end:true});
-
-    expect((await db.query<{value:boolean}>(`
-      select public.process_billing_event(
-        'lemonsqueezy','evt_payment_failed','subscription_payment_failed',now(),null,null,'ls_subscription_lifecycle'
-      ) as value`)).rows[0].value).toBe(true);
-    row=(await db.query<{plan:string;billing_period:string;status:string;cancel_at_period_end:boolean}>(
-      "select plan,billing_period,status,cancel_at_period_end from private.subscriptions where user_id=$1",[owner])).rows[0];
-    expect(row.status).toBe("past_due");
-    expect((await db.query<{active:boolean}>(
-      "select grace_until>now() as active from private.subscriptions where user_id=$1",[owner])).rows[0].active).toBe(true);
-  } finally { await db.exec("reset role"); }
-});
-
-test("authenticated clients cannot mutate subscriptions or call the billing writer",async()=>{
+test("authenticated clients cannot mutate subscription state",async()=>{
   const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
   await asUser(owner,async()=>{
-    await expect(db.query(`select public.process_billing_event(
-      'lemonsqueezy','evt_attack','subscription.updated',now(),$1,'ls_customer_attack','ls_subscription_attack','pro','annual','active',now(),now()+interval '1 year',false
-    )`,[owner])).rejects.toThrow();
     await expect(db.query("insert into private.subscriptions(user_id,provider,plan,status) values($1,'manual','pro','active')",[owner])).rejects.toThrow();
+    await expect(db.query("update private.subscriptions set status='active'")).rejects.toThrow();
   });
 });
 
@@ -385,73 +304,6 @@ test("DeepL blocks conservatively when provider usage is stale or lifetime capac
   } finally { await db.exec("reset role"); }
 });
 
-test("Lifetime partial refunds are review-only; full refunds revoke only that purchase",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
-  await db.query(`insert into private.subscriptions(user_id,provider,provider_subscription_id,plan,status,billing_period,current_period_end)
-    values($1,'manual','other-valid-right','premium','active','monthly',now()+interval '1 month')`,[owner]);
-  await db.exec("set role service_role");
-  try {
-    const created=new Date(Date.now()-120000).toISOString();
-    expect((await db.query<{value:boolean}>(`select public.process_lifetime_order_v2(
-      'life-v2-create','order_created',$1,$2,'customer-v2','order-v2','paid',null,null,null) value`,
-      [created,owner])).rows[0].value).toBe(true);
-    expect((await db.query<{value:boolean}>(`select public.process_lifetime_order_v2(
-      'life-v2-partial','order_refunded',now(),null,'customer-v2','order-v2','refunded','partial',2000,11999) value`
-    )).rows[0].value).toBe(true);
-    let purchase=(await db.query<{status:string}>(
-      "select status from private.purchases where provider_order_id='order-v2'"
-    )).rows[0];
-    expect(purchase.status).toBe("paid");
-    expect((await db.query<{review_status:string}>(
-      "select review_status from private.billing_adjustments where provider_event_id='life-v2-partial'"
-    )).rows[0].review_status).toBe("review_required");
-    expect((await db.query<{value:boolean}>(`select public.process_lifetime_order_v2(
-      'life-v2-full','order_refunded',now(),null,'customer-v2','order-v2','refunded','full',11999,11999) value`
-    )).rows[0].value).toBe(true);
-    purchase=(await db.query<{status:string}>(
-      "select status from private.purchases where provider_order_id='order-v2'"
-    )).rows[0];
-    expect(purchase.status).toBe("refunded");
-    expect((await db.query<{count:number}>(
-      "select count(*)::integer count from private.access_grants where user_id=$1 and status='active'",
-      [owner])).rows[0].count).toBe(1);
-    expect((await db.query<{value:boolean}>(`select public.process_lifetime_order_v2(
-      'life-v2-full','order_refunded',now(),null,'customer-v2','order-v2','refunded','full',11999,11999) value`
-    )).rows[0].value).toBe(false);
-  } finally { await db.exec("reset role"); }
-});
-
-test("Disputes are idempotent and losing then winning restores only the affected Lifetime right",async()=>{
-  const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
-  await db.exec("set role service_role");
-  try {
-    const opened=new Date(Date.now()-120000).toISOString();
-    const lost=new Date(Date.now()-60000).toISOString();
-    const won=new Date().toISOString();
-    await db.query(`select public.process_lifetime_order_v2(
-      'dispute-create','order_created',$2,$1,'customer-dispute','order-dispute','paid',null,null,null)`,[owner,opened]);
-    expect((await db.query<{value:boolean}>(`select public.record_purchase_dispute(
-      'lemonsqueezy','order-dispute','dispute-open','opened',$1,'case-123') value`,[opened])).rows[0].value).toBe(true);
-    expect((await db.query<{value:boolean}>(`select public.record_purchase_dispute(
-      'lemonsqueezy','order-dispute','dispute-lost','lost',$1,'decision-456') value`,[lost])).rows[0].value).toBe(true);
-    expect((await db.query<{count:number}>(
-      "select count(*)::integer count from private.access_grants where user_id=$1 and status='active'",
-      [owner])).rows[0].count).toBe(0);
-    expect((await db.query<{value:boolean}>(`select public.record_purchase_dispute(
-      'lemonsqueezy','order-dispute','dispute-won','won',$1,'decision-789') value`,[won])).rows[0].value).toBe(true);
-    expect((await db.query<{count:number}>(
-      "select count(*)::integer count from private.access_grants where user_id=$1 and status='active'",
-      [owner])).rows[0].count).toBe(1);
-    expect((await db.query<{value:boolean}>(`select public.record_purchase_dispute(
-      'lemonsqueezy','order-dispute','dispute-won','won',$1,'decision-789') value`,[won])).rows[0].value).toBe(false);
-    expect((await db.query<{value:boolean}>(`select public.record_purchase_dispute(
-      'lemonsqueezy','order-dispute','dispute-stale-loss','lost',$1,'old-decision') value`,[lost])).rows[0].value).toBe(true);
-    expect((await db.query<{status:string;dispute_status:string}>(
-      "select status,dispute_status from private.purchases where provider_order_id='order-dispute'"
-    )).rows[0]).toEqual({status:"paid",dispute_status:"won"});
-  } finally { await db.exec("reset role"); }
-});
-
 test("R2 orphan collection remains a dry run and excludes active references",async()=>{
   const owner=randomUUID(); await db.query("insert into auth.users(id) values($1)",[owner]);
   await addBooks(owner,2,321);
@@ -468,4 +320,60 @@ test("R2 orphan collection remains a dry run and excludes active references",asy
     expect(preview.items.some(item=>item.bookId===books[1].book_id)).toBe(false);
     expect((await db.query<{count:number}>("select count(*)::integer count from private.book_files where book_id=$1",[books[0].book_id])).rows[0].count).toBe(1);
   } finally { await db.exec("reset role"); }
+});
+
+test("Paddle webhook uses the shared entitlement model and cannot revoke Google Play Premium", async () => {
+  const now = new Date();
+  const future = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const past = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const product = "pro_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const price = "pri_bbbbbbbbbbbbbbbbbbbbbbbbbb";
+  const subscription = "sub_cccccccccccccccccccccccccc";
+  const customer = "ctm_dddddddddddddddddddddddddd";
+  const user = a;
+  const activePayload = {
+    id: subscription, customer_id: customer, status: "active",
+    custom_data: { autumn_user_id: user, autumn_billing_period: "monthly", autumn_environment: "sandbox" },
+    current_billing_period: { starts_at: now.toISOString(), ends_at: future.toISOString() },
+    items: [{ price: { id: price, product_id: product, billing_cycle: { interval: "month" } } }],
+  };
+  await db.query(`select public.process_paddle_webhook_event($1,'subscription.activated',$2,'sandbox',$3::jsonb)`,[
+    "evt_eeeeeeeeeeeeeeeeeeeeeeeeee", now.toISOString(), JSON.stringify(activePayload),
+  ]);
+  expect((await db.query<{tier:string}>("select private.effective_access_tier($1) as tier",[user])).rows[0].tier).toBe("premium");
+
+  await db.query(`insert into private.subscriptions(user_id,provider,provider_customer_id,provider_subscription_id,
+    plan,status,billing_period,current_period_start,current_period_end)
+    values($1,'google_play','play_customer','play_subscription','premium','active','monthly',$2,$3)`,[
+    user, now.toISOString(), future.toISOString(),
+  ]);
+  const cancelledPayload = { ...activePayload, status: "canceled",
+    current_billing_period: { starts_at: now.toISOString(), ends_at: past.toISOString() },
+    scheduled_change: { action: "cancel" },
+  };
+  await db.query(`select public.process_paddle_webhook_event($1,'subscription.canceled',$2,'sandbox',$3::jsonb)`,[
+    "evt_ffffffffffffffffffffffffff", new Date(now.getTime() + 1000).toISOString(), JSON.stringify(cancelledPayload),
+  ]);
+  expect((await db.query<{tier:string}>("select private.effective_access_tier($1) as tier",[user])).rows[0].tier).toBe("premium");
+  expect((await db.query<{count:number}>("select count(*)::integer as count from private.subscriptions where user_id=$1 and provider='paddle'",[user])).rows[0].count).toBe(1);
+});
+
+test("the staged retirement migration runs cleanly for an empty retired-provider set", async () => {
+  const supported = "('paddle','google_play','apple','microsoft_store','manual')";
+  await db.exec(`update private.subscriptions set status='expired',current_period_end=now()-interval '1 day',grace_until=null
+    where provider not in ${supported}`);
+  await db.exec(`update private.purchases set status='refunded'
+    where provider not in ${supported}`);
+  await db.exec(`update private.access_grants set status='revoked',valid_until=now()
+    where status='active' and (subscription_id in
+      (select id from private.subscriptions where provider not in ${supported}) or purchase_id in
+      (select id from private.purchases where provider not in ${supported}))`);
+  try { await db.exec(migration("202611260002_retire_legacy_billing_provider.sql")); }
+  catch (error) { throw new Error(`Billing provider retirement migration: ${JSON.stringify(error, Object.getOwnPropertyNames(error as object))}`); }
+  const remaining = (await db.query<{count:number}>(`select count(*)::integer as count from (
+    select provider from private.subscriptions where provider not in ${supported}
+    union all select provider from private.purchases where provider not in ${supported}
+  ) retired`)).rows[0].count;
+  expect(remaining).toBe(0);
+  expect((await db.query<{exists:boolean}>("select to_regclass('private.billing_provider_retirement_archive') is not null as exists")).rows[0].exists).toBe(true);
 });

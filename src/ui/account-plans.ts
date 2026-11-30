@@ -19,12 +19,10 @@ const size = (bytes: number): string => {
 };
 const name = (code: PlanDefinition["code"]): string =>
   t(code === "free" ? "planFree" : "planPremium");
-const price = (cents: number): string => cents === 0 ? "0" : new Intl.NumberFormat(language, {
-  minimumFractionDigits: 2, maximumFractionDigits: 2,
-}).format(cents / 100);
 const characters = (value: number): string => new Intl.NumberFormat(language).format(Number.isFinite(value) ? value : 0);
 
 export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLElement; open(): Promise<void>; refresh(): Promise<void> } {
+  const androidApp = /\bAndroid\b/i.test(navigator.userAgent) && "__TAURI_INTERNALS__" in window;
   const section = document.createElement("section");
   section.id = "settings-plan";
   section.className = "account-feature plan-feature";
@@ -40,7 +38,7 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
   const comparison = document.createElement("dialog");
   comparison.className = "account-dialog plan-dialog plan-comparison-dialog";
   comparison.setAttribute("aria-labelledby", "plan-comparison-title");
-  comparison.innerHTML = `<header><div><h2 id="plan-comparison-title">${t("plansTitle")}</h2><p class="plan-dialog-intro">${t("planCheckoutSecure")}</p></div><button class="note-close" type="button" aria-label="${t("plansClose")}">×</button></header>
+  comparison.innerHTML = `<header><div><h2 id="plan-comparison-title">${t("plansTitle")}</h2><p class="plan-dialog-intro">${t("planCheckoutSecure")}${androidApp ? "" : ` ${t("planTaxNote")}`}</p></div><button class="note-close" type="button" aria-label="${t("plansClose")}">×</button></header>
     <div class="plan-dialog-management"></div><div class="plan-cards"></div><p class="plan-cloud-policy">${t("planCloudPolicy")}</p><p class="plan-message" role="status" aria-live="polite"></p>`;
   const translationUsage = document.createElement("section");
   translationUsage.className = "plan-translation-usage";
@@ -71,6 +69,26 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
   let owner: string | null = null;
   let currentPlan: AccountPlan | undefined;
   let billingBusy = false;
+  let checkoutWatch = 0;
+  let foregroundRefreshFlight: Promise<void> | null = null;
+
+  async function watchCheckoutEntitlement(expectedOwner: string): Promise<void> {
+    const token = ++checkoutWatch;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await new Promise(resolve => window.setTimeout(resolve, attempt < 8 ? 5_000 : 15_000));
+      if (token !== checkoutWatch || auth.state.ownerId !== expectedOwner || auth.state.status !== "authenticated") return;
+      if (document.visibilityState === "hidden") continue;
+      plans.invalidate();
+      try {
+        const latest = await plans.current();
+        if (latest.code === "premium") {
+          await refresh();
+          if (comparison.open) await showPlans();
+          return;
+        }
+      } catch { /* Keep checking while Paddle retries or the app regains focus. */ }
+    }
+  }
 
   function renderTranslationUsage(usage: TranslationUsage): void {
     const panel = translationUsage; panel.hidden = false;
@@ -89,11 +107,22 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
     left.textContent = label; right.textContent = value; row.append(symbol, left, right);
     return row;
   }
-  async function beginCheckout(period: "monthly" | "lifetime"): Promise<void> {
+  async function beginCheckout(period: "monthly" | "annual"): Promise<void> {
     if (billingBusy) return;
+    if (/\bAndroid\b/i.test(navigator.userAgent) && "__TAURI_INTERNALS__" in window) {
+      planMessage.textContent = t("planPurchaseUnavailable");
+      return;
+    }
+    if (auth.state.status !== "authenticated" || !auth.state.ownerId) {
+      planMessage.textContent = t("planSignInRequired");
+      return;
+    }
     billingBusy = true; planMessage.textContent = t("planPurchaseOpening");
-    try { await billing.checkout(period); planMessage.textContent = t("planCheckoutPending"); }
-    catch { planMessage.textContent = t("planPurchaseFailed"); }
+    try {
+      await billing.checkout(period);
+      planMessage.textContent = t("planCheckoutPending");
+      void watchCheckoutEntitlement(auth.state.ownerId);
+    } catch { planMessage.textContent = t("planPurchaseFailed"); }
     finally { billingBusy = false; }
   }
   async function showPlans(): Promise<void> {
@@ -101,13 +130,31 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
     cards.replaceChildren(); planMessage.textContent = "";
     const management = find<HTMLElement>(comparison, ".plan-dialog-management");
     management.replaceChildren();
+    let desktopCheckoutReady = false;
+    let desktopPrices: Awaited<ReturnType<typeof billing.paddlePrices>>;
+    if (androidApp) {
+      planMessage.textContent = t("planPurchaseUnavailable");
+    } else {
+      [desktopCheckoutReady, desktopPrices] = await Promise.all([
+        billing.paddleOffersReady().catch(() => false),
+        billing.paddlePrices().catch(() => undefined),
+      ]);
+      if (!desktopCheckoutReady) planMessage.textContent = t("planDesktopCheckoutUnavailable");
+    }
     if (currentPlan && currentPlan.code !== "free") {
-      const manage = document.createElement("button");
-      manage.type = "button";
-      manage.className = "secondary-button plan-manage-subscription";
-      manage.textContent = t(currentPlan.billing_cycle === "lifetime" ? "managePurchase" : "manageSubscription");
-      manage.addEventListener("click", () => void manageSubscription(manage));
-      management.append(manage);
+      if (currentPlan.provider !== "paddle") {
+        const legacyNote = document.createElement("p");
+        legacyNote.className = "plan-legacy-manage";
+        legacyNote.textContent = t("planLegacyManage");
+        management.append(legacyNote);
+      } else {
+        const manage = document.createElement("button");
+        manage.type = "button";
+        manage.className = "secondary-button plan-manage-subscription";
+        manage.textContent = t("manageSubscription");
+        manage.addEventListener("click", () => void manageSubscription(manage));
+        management.append(manage);
+      }
     }
     try {
       const catalog = (await plans.catalog()).filter(plan => plan.code === "free" || plan.code === "premium");
@@ -136,27 +183,26 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
         tagline.textContent = t(plan.code === "free" ? "planFreeTagline" : "planPremiumTagline");
         const pricing = document.createElement("div"); pricing.className = "plan-pricing-options";
         if (plan.code === "free") pricing.classList.add("single");
-        let chosenPeriod: "monthly" | "lifetime" = "monthly";
+        let chosenPeriod: "monthly" | "annual" = "monthly";
         let updateAction = (): void => {};
         const periodButtons: HTMLButtonElement[] = [];
-        const purchasePeriods = plan.code === "free"
-          ? ["monthly"] as const
-          : ["monthly", "lifetime"] as const;
+        const purchasePeriods = plan.code === "free" ? ["monthly"] as const : ["monthly", "annual"] as const;
         pricing.setAttribute("role", "group");
         pricing.setAttribute("aria-label", t("planPurchaseOptions"));
         for (const period of purchasePeriods) {
           const option = document.createElement("button"); option.type = "button";
           option.className = "plan-price-choice";
-          const cents = period === "monthly" ? plan.monthly_usd_cents : plan.lifetime_usd_cents ?? 0;
           option.textContent = plan.code === "free"
             ? t("planFreePrice")
-            : t(period === "monthly" ? "planPerMonth" : "planLifetimePrice", { price: price(cents) });
-          if (period === "lifetime") {
+            : t(period === "monthly" ? "planMonthlyPrice" : "planAnnualPrice", {
+              price: desktopPrices?.[period] ?? t("planPriceUnavailable"),
+            });
+          if (plan.code === "premium") {
             const small = document.createElement("small");
-            small.textContent = t("planLifetimeNote");
+            small.textContent = t(period === "monthly" ? "planAutoRenewMonthly" : "planAutoRenewAnnual");
             option.append(small);
           }
-          option.disabled = plan.code === "free";
+          option.disabled = plan.code === "free" || androidApp;
           const initiallySelected = plan.code !== "free" && period === chosenPeriod;
           option.classList.toggle("selected", initiallySelected);
           option.setAttribute("aria-pressed", String(initiallySelected));
@@ -170,6 +216,16 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
             updateAction();
           });
           periodButtons.push(option); pricing.append(option);
+        }
+        const pricingNote = document.createElement("small");
+        pricingNote.className = "plan-savings";
+        if (plan.code === "premium") {
+          const percentSaved = plan.monthly_usd_cents > 0 && plan.annual_usd_cents !== null
+            ? (1 - plan.annual_usd_cents / (plan.monthly_usd_cents * 12)) * 100
+            : undefined;
+          if (percentSaved !== undefined && Number.isFinite(percentSaved)) {
+            pricingNote.textContent = t("planSavingsNote", { percent: new Intl.NumberFormat(language).format(Math.max(0, Math.round(percentSaved))) });
+          }
         }
         const details = document.createElement("ul");
         details.append(
@@ -188,15 +244,19 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
           const isFree = plan.code === "free";
           const isCurrent = isFree
             ? !currentPlan || currentPlan.code === "free"
-            : currentPlan?.code === "premium" && currentPlan.billing_cycle === chosenPeriod;
+            : currentPlan?.code === "premium";
           action.textContent = isCurrent ? t("planCurrent") : isFree ? t("planIncluded")
-            : t("planChoose", { plan: name(plan.code), period: t(chosenPeriod === "monthly" ? "planMonthly" : "planLifetime") });
-          action.disabled = isCurrent || isFree;
+            : t("planChoose", { plan: name(plan.code), period: t(chosenPeriod === "monthly" ? "planMonthly" : "planAnnual") });
+          const selectedPaddlePriceExists = typeof desktopPrices?.[chosenPeriod] === "string" &&
+            desktopPrices[chosenPeriod].trim().length > 0;
+          action.disabled = isCurrent || isFree || androidApp || !desktopCheckoutReady || !selectedPaddlePriceExists;
         };
         updateAction();
         action.addEventListener("click", () => { if (!action.disabled) void beginCheckout(chosenPeriod); });
         actions.append(action);
-        card.append(emblem, heading, tagline, pricing, details, actions); cards.append(card);
+        card.append(emblem, heading, tagline, pricing);
+        if (pricingNote.textContent) card.append(pricingNote);
+        card.append(details, actions); cards.append(card);
       }
     } catch (error) { planMessage.textContent = errorMessage(error); }
   }
@@ -295,6 +355,22 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
       find<HTMLElement>(section, ".plan-compare span").textContent = t("managePlan");
     } catch { if (token === generation) warning.textContent = t("planLoadFailed"); }
   }
+  async function refreshOnForeground(): Promise<void> {
+    if (document.hidden || auth.state.status !== "authenticated" || !auth.state.ownerId) return;
+    if (foregroundRefreshFlight) return foregroundRefreshFlight;
+    foregroundRefreshFlight = (async () => {
+      if (!connectivity.usable) {
+        if (!navigator.onLine || (await connectivity.check(true)).status !== "online") return;
+      }
+      // A checkout can outlive the bounded entitlement watcher while the app is
+      // hidden. Always discard the cached plan when the desktop app returns.
+      plans.invalidate();
+      await refresh();
+      if (comparison.open && auth.state.status === "authenticated") await showPlans();
+    })();
+    try { await foregroundRefreshFlight; }
+    finally { foregroundRefreshFlight = null; }
+  }
   find<HTMLButtonElement>(section, ".plan-compare").addEventListener("click", () => void showPlans());
   find<HTMLButtonElement>(section, ".plan-manage-devices").addEventListener("click", () => void showDevices());
 
@@ -313,8 +389,12 @@ export function mountAccountPlans(accountParent: HTMLElement): { actions: HTMLEl
       planName.textContent = storage.textContent = deviceCount.textContent = warning.textContent = percent.textContent = subscriptionDetail.textContent = "";
       if (deviceDialog.open) deviceDialog.close();
     }
-    if (state.status === "authenticated") void refresh();
+    if (state.status === "authenticated") {
+      void refresh();
+    }
   });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) void refreshOnForeground(); });
+  window.addEventListener("focus", () => void refreshOnForeground());
   window.addEventListener("online", () => void refresh());
   window.addEventListener("autumn-cloud-storage-changed", () => void refresh());
   window.addEventListener("autumn-device-access", (event) => {

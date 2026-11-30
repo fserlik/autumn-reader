@@ -6,6 +6,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("Account shows server plan, byte quota, devices, and a read-only localized comparison", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "android", "Paddle checkout is not offered on Android.");
   const cloud = await mockCloud(page, true);
   await page.goto("/"); await login(page);
   await page.locator('.nav-button[data-view="settings"]').click();
@@ -46,8 +47,9 @@ test("Account shows server plan, byte quota, devices, and a read-only localized 
     expect(premiumTop).toBeLessThan(freeTop);
   }
   await expect(comparison.locator(".plan-card-featured")).toContainText("Autumn Pro");
-  await expect(comparison.locator(".plan-card-featured")).toContainText("5,99");
-  await expect(comparison.locator(".plan-card-featured")).toContainText("119,99");
+  await expect(comparison.locator(".plan-card-featured")).toContainText("US$3.99");
+  await expect(comparison.locator(".plan-card-featured")).toContainText("US$34.99");
+  await expect(comparison.locator(".plan-savings")).toContainText("27%");
   await expect(comparison.locator(".plan-card-featured")).toContainText("10 GB");
   await expect(comparison.locator(".plan-card-featured")).toContainText("20.000");
   await expect(comparison.locator(".plan-card button").first()).toBeDisabled();
@@ -98,7 +100,7 @@ test("Account shows server plan, byte quota, devices, and a read-only localized 
   await manageSubscription.click();
   await expect.poll(() => page.evaluate(() =>
     (window as typeof window & { __billingPortalUrl?: string }).__billingPortalUrl,
-  )).toBe("https://app.lemonsqueezy.com/my-orders/test-session");
+  )).toBe("https://customer-portal.paddle.com/test-session");
   await expect(manageSubscription).toBeEnabled();
   await expect(page.locator(".plan-message")).toBeEmpty();
   await page.locator(".plan-dialog .note-close").click();
@@ -115,7 +117,7 @@ test("Account shows server plan, byte quota, devices, and a read-only localized 
   await expect(page.locator(".plan-storage")).toContainText("10 GB");
 });
 
-test("paid plans keep subscription management visible while provider metadata is delayed", async ({ page }) => {
+test("administrative Premium with delayed provider metadata does not expose a checkout portal", async ({ page }) => {
   const cloud = await mockCloud(page, true);
   cloud.setPlan("premium");
   cloud.setPlanProvider("manual");
@@ -126,15 +128,51 @@ test("paid plans keep subscription management visible while provider metadata is
   await page.locator(".plan-compare").click();
 
   await expect(page.locator(".plan-name")).toHaveText("Autumn Pro");
-  await expect(page.locator(".plan-comparison-dialog .plan-manage-subscription")).toContainText("Administrar suscripción");
+  await expect(page.locator(".plan-comparison-dialog")).toContainText("Este plan se administra con el proveedor de pago original.");
+  await expect(page.locator(".plan-comparison-dialog .plan-manage-subscription")).toHaveCount(0);
 });
 
-test("Lemon Squeezy choices are account-based on every platform", async ({ page }) => {
+test("Windows recognizes Google Play Premium from shared entitlements without starting another purchase", async ({ page }) => {
+  const cloud = await mockCloud(page, true);
+  cloud.setPlan("premium");
+  cloud.setPlanProvider("google_play");
+  await page.goto("/");
+  await login(page);
+  await page.locator('.nav-button[data-view="settings"]').click();
+  await page.locator("#settings-account-tab").click();
+  await expect(page.locator(".plan-name")).toHaveText("Autumn Pro");
+  await expect(page.locator(".plan-storage")).toContainText("10 GB");
+  await page.locator(".plan-compare").click();
+  const premium = page.locator('.plan-comparison-dialog [data-plan="premium"]');
+  await expect(premium.locator(".plan-purchase-actions button")).toBeDisabled();
+  await expect(page.locator(".plan-comparison-dialog .plan-legacy-manage")).toBeVisible();
+  await expect(page.locator(".plan-comparison-dialog .plan-manage-subscription")).toHaveCount(0);
+  expect(cloud.billingCheckoutRequests).toHaveLength(0);
+});
+
+test("Android Tauri never offers Paddle checkout", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "android", "Android-only platform check.");
+  await page.addInitScript(() => Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: false }));
+  const paddleRequests: string[] = [];
+  page.on("request", request => { if (request.url().includes("/functions/v1/paddle-")) paddleRequests.push(request.url()); });
+  await mockCloud(page, true);
+  await page.goto("/"); await login(page);
+  await page.locator('.nav-button[data-view="settings"]').click();
+  await page.locator("#settings-account-tab").click();
+  await page.locator(".plan-compare").click();
+  await expect(page.locator(".plan-message")).toContainText("Android");
+  await expect(page.locator(".plan-card-featured .plan-price-choice").first()).toBeDisabled();
+  await expect(page.locator(".plan-card-featured .plan-price-choice").last()).toBeDisabled();
+  await expect(page.locator(".plan-card-featured .plan-purchase-actions button")).toBeDisabled();
+  expect(paddleRequests).toHaveLength(0);
+});
+
+test("Windows monthly and annual choices fail closed until the Paddle catalog is configured", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "android", "Paddle checkout is not offered on Android.");
   const cloud = await mockCloud(page, true);
   cloud.setPlanCatalogResponse([
     { code: "free", monthly_usd_cents: 0, cloud_bytes: 500_000_000, max_devices: 2, advanced_themes: false, advanced_stats: false },
-    { code: "autumn_plus", monthly_usd_cents: 399, cloud_bytes: 5_368_709_120, max_devices: 5 },
-    { code: "autumn_pro", monthly_usd_cents: 799, cloud_bytes: 10_000_000_000, max_devices: null },
+    { code: "premium", monthly_usd_cents: 399, annual_usd_cents: 3499, cloud_bytes: 10_000_000_000, max_devices: null, advanced_themes: true, advanced_stats: true },
   ]);
   await page.goto("/"); await login(page);
   await page.locator('.nav-button[data-view="settings"]').click(); await page.locator("#settings-account-tab").click(); await page.locator(".plan-compare").click();
@@ -142,14 +180,18 @@ test("Lemon Squeezy choices are account-based on every platform", async ({ page 
   await expect(page.locator(".plan-comparison-dialog")).not.toContainText("NaN");
   await expect(page.locator(".plan-card-featured .plan-price-choice")).toHaveCount(2);
   await expect(page.locator(".plan-card-featured .plan-price-choice").first()).toContainText("mes");
-  await expect(page.locator(".plan-card-featured .plan-price-choice").first()).toContainText("5,99");
+  await expect(page.locator(".plan-card-featured .plan-price-choice").first()).toContainText("US$3.99");
   await expect(page.locator(".plan-card-featured .plan-price-choice").first()).toBeEnabled();
-  await expect(page.locator(".plan-card-featured .plan-price-choice").last()).toContainText("pago único");
+  await expect(page.locator(".plan-card-featured .plan-price-choice").last()).toContainText("US$34.99");
   await expect(page.locator(".plan-card-featured .plan-price-choice").last()).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".plan-card-featured .plan-purchase-actions button")).toBeDisabled();
+  await expect(page.locator(".plan-message")).toContainText("Paddle");
+  cloud.setCheckoutAvailable(true);
+  await page.locator(".plan-dialog .note-close").click();
+  await page.locator(".plan-compare").click();
   await page.locator(".plan-card-featured .plan-price-choice").last().click();
   await expect(page.locator(".plan-card-featured .plan-price-choice").last()).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".plan-card-featured .plan-purchase-actions button")).toContainText("De por vida");
-  await expect(page.locator(".plan-dialog-intro")).toContainText("Lemon Squeezy");
+  await expect(page.locator(".plan-card-featured .plan-purchase-actions button")).toContainText("Anual");
   await page.evaluate(() => {
     Object.defineProperty(window, "open", {
       configurable: true,
@@ -160,15 +202,108 @@ test("Lemon Squeezy choices are account-based on every platform", async ({ page 
     });
   });
   await page.locator(".plan-card-featured .plan-purchase-actions button").click();
-  await expect.poll(() => cloud.billingCheckoutRequests.at(-1)?.billingPeriod).toBe("lifetime");
+  await expect.poll(() => cloud.billingCheckoutRequests.at(-1)?.billingPeriod).toBe("annual");
   await expect.poll(() => page.evaluate(() =>
     (window as typeof window & { __checkoutUrl?: string }).__checkoutUrl,
-  )).toBe("https://autumn-reader.lemonsqueezy.com/buy/test-session");
-  expect(cloud.billingCheckoutRequests.at(-1)).toEqual({ plan: "premium", billingPeriod: "lifetime" });
+  )).toContain("https://autumnreader.lat/sandbox-checkout.html?_ptxn=txn_test");
+  expect(cloud.billingCheckoutRequests.at(-1)).toEqual({ plan: "premium", billingPeriod: "annual" });
   await page.locator(".plan-card-featured .plan-price-choice").first().click();
   await page.locator(".plan-card-featured .plan-purchase-actions button").click();
   await expect.poll(() => cloud.billingCheckoutRequests.at(-1)?.billingPeriod).toBe("monthly");
   expect(cloud.billingCheckoutRequests.at(-1)).toEqual({ plan: "premium", billingPeriod: "monthly" });
+});
+
+test("desktop refreshes Paddle entitlements when returning from checkout", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "android", "Paddle checkout is not offered on Android.");
+  const cloud = await mockCloud(page, true);
+  cloud.setCheckoutAvailable(true);
+  await page.goto("/"); await login(page);
+  await page.locator('.nav-button[data-view="settings"]').click();
+  await page.locator("#settings-account-tab").click();
+  await expect(page.locator(".plan-name")).toHaveText("Gratis");
+  await page.locator(".plan-compare").click();
+  await page.evaluate(() => {
+    Object.defineProperty(window, "open", { configurable: true, value: () => window });
+  });
+  await page.locator(".plan-card-featured .plan-purchase-actions button").click();
+  await expect.poll(() => cloud.billingCheckoutRequests.length).toBe(1);
+
+  // Paddle's signed webhook updates the server while the desktop app is in the browser.
+  cloud.setPlan("premium");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  await expect(page.locator(".plan-name")).toHaveText("Autumn Pro");
+  await expect(page.locator(".plan-storage")).toContainText("10 GB");
+  await expect(page.locator(".plan-devices")).toContainText("Ilimitados");
+});
+
+test("desktop prices never fall back to the static catalog when Paddle pricing fails", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "android", "Paddle checkout is not offered on Android.");
+  const cloud = await mockCloud(page, true);
+  cloud.setCheckoutAvailable(true);
+  cloud.setPaddlePricingAvailable(false);
+  await page.goto("/"); await login(page);
+  await page.locator('.nav-button[data-view="settings"]').click();
+  await page.locator("#settings-account-tab").click();
+  await page.locator(".plan-compare").click();
+
+  const premium = page.locator('.plan-card[data-plan="premium"]');
+  await expect(premium.locator(".plan-price-choice").first()).toContainText("Precio no disponible");
+  await expect(premium.locator(".plan-price-choice").last()).toContainText("Precio no disponible");
+  const displayedPrices = (await premium.locator(".plan-price-choice").allTextContents()).join(" ");
+  expect(displayedPrices).not.toContain("3.99");
+  expect(displayedPrices).not.toContain("34.99");
+  await expect(premium.locator(".plan-purchase-actions button")).toBeDisabled();
+});
+
+test("the two-plan comparison fits every supported language in light and dark themes", async ({ browser }, testInfo) => {
+  test.skip(testInfo.project.name === "android", "Paddle checkout is not offered on Android.");
+  const labels = {
+    en: { free: "Free", monthly: "/month", annual: "/year", premium: "Autumn Pro", unavailable: "Price unavailable" },
+    es: { free: "Gratis", monthly: "/mes", annual: "/año", premium: "Autumn Pro", unavailable: "Precio no disponible" },
+    it: { free: "Gratuito", monthly: "/mese", annual: "/anno", premium: "Autumn Pro", unavailable: "Prezzo non disponibile" },
+    fr: { free: "Gratuit", monthly: "/mois", annual: "/an", premium: "Autumn Pro", unavailable: "Prix indisponible" },
+  };
+  for (const [locale, expected] of Object.entries(labels)) {
+    const context = await browser.newContext({ viewport: testInfo.project.name === "android" ? { width: 390, height: 844 } : { width: 1200, height: 800 }, isMobile: testInfo.project.name === "android", hasTouch: testInfo.project.name === "android" });
+    try {
+      await context.addInitScript(value => localStorage.setItem("autumn-language", value), locale);
+      const page = await context.newPage();
+      const cloud = await mockCloud(page, true);
+      await page.goto("/"); await login(page);
+      await page.locator('.nav-button[data-view="settings"]').click();
+      await page.locator("#settings-account-tab").click();
+      await page.locator(".plan-compare").click();
+      const dialog = page.locator(".plan-comparison-dialog");
+      await expect(dialog.locator('[data-plan="free"] h3')).toHaveText(expected.free);
+      await expect(dialog.locator('[data-plan="premium"] h3')).toHaveText(expected.premium);
+      await expect(dialog.locator('[data-plan="premium"] .plan-price-choice').nth(0)).toContainText(expected.monthly);
+      await expect(dialog.locator('[data-plan="premium"] .plan-price-choice').nth(1)).toContainText(expected.annual);
+      await expect(dialog.locator('[data-plan="premium"] .plan-price-choice').nth(0)).toContainText("US$");
+      await expect(dialog.locator(".plan-savings")).toContainText("27");
+      const light = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
+      const bounds = await dialog.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+      const dark = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
+      expect(dark).not.toBe(light);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await dialog.locator(".note-close").click();
+      cloud.setCheckoutAvailable(true);
+      cloud.setPaddlePricingAvailable(false);
+      await page.locator(".plan-compare").click();
+      const unavailable = page.locator('[data-plan="premium"] .plan-price-choice');
+      await expect(unavailable.nth(0)).toContainText(expected.unavailable);
+      await expect(unavailable.nth(1)).toContainText(expected.unavailable);
+      await expect(page.locator('[data-plan="premium"] .plan-purchase-actions button')).toBeDisabled();
+      const unavailableBounds = await page.locator(".plan-comparison-dialog").boundingBox();
+      expect(unavailableBounds).not.toBeNull();
+      expect(unavailableBounds!.x + unavailableBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    } finally { await context.close(); }
+  }
 });
 
 test("a third Free installation can revoke an old device and then register", async ({ page }) => {
@@ -218,7 +353,7 @@ test("revoking a PC session blocks cloud access, signs it out, and cannot restor
     };
     await revokePc();
     const status = await page.evaluate(async () => {
-      const token = JSON.parse(localStorage.getItem("autumn-auth")!).access_token as string;
+      const token = JSON.parse(localStorage.getItem("autumn-auth-staging-autumn-test")!).access_token as string;
       const response = await fetch("https://autumn-test.supabase.co/rest/v1/rpc/cloud_book_identities",{
         method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},body:"{}",
       });

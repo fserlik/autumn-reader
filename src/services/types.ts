@@ -194,7 +194,7 @@ export interface Database {
           cloudTtsMonthlyCharacters: number; subscriptionStatus: string;
           billingPeriod: "monthly" | "annual" | "lifetime" | null; currentPeriodStart: string | null;
           currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean;
-          provider: "lemonsqueezy" | "google_play" | "apple" | "microsoft_store" | "manual" | null;
+          provider: "paddle" | "google_play" | "apple" | "microsoft_store" | "manual" | null;
           activeDevices: number; accessSource: "free" | "subscription" | "purchase" | "legacy" | "manual";
         };
       };
