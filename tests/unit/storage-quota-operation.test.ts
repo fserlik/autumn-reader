@@ -2,8 +2,12 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 
-const forward = readFileSync("supabase/manual/202611220001_cloud_storage_quotas_only.sql", "utf8");
-const rollback = readFileSync("supabase/manual/202611220001_cloud_storage_quotas_only_rollback.sql", "utf8");
+// These test-only copies were recovered from the operator's ignored
+// supabase/manual files and verified byte-for-byte. Keeping the fixtures under
+// tests/fixtures makes clean checkouts independent of ignored local runbooks;
+// they are not migrations and must not be used as deployment inputs.
+const forward = readFileSync("tests/fixtures/storage-quota-operation.forward.fixture.sql", "utf8");
+const rollback = readFileSync("tests/fixtures/storage-quota-operation.rollback.fixture.sql", "utf8");
 
 const db = new PGlite();
 async function seedOldState(): Promise<void> {
