@@ -30,6 +30,9 @@ test("revoked device sessions cannot re-register or use cloud RPCs, but a new si
     const schedulerMigrations = new Set([
       "202611260004_schedule_paddle_reconciliation.sql",
       "202611270003_paddle_live_reconciliation_schedule.sql",
+      "202611260002_retire_legacy_billing_provider.sql",
+      "202611270002_retire_confirmed_lemonsqueezy_test_rights.sql",
+      "202611290001_retire_confirmed_lemonsqueezy_test_grants.sql",
     ]);
     for (const file of readdirSync("supabase/migrations").filter(name => name.endsWith(".sql") && !schedulerMigrations.has(name)).sort())
       await db.exec(readFileSync(`supabase/migrations/${file}`,"utf8"));
