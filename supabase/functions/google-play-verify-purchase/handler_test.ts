@@ -19,7 +19,7 @@ const { handleRequest } = await import("./handler.ts");
 Deno.test("purchase verification covers monthly, annual, acknowledgement, pending, account binding, and transient failures", async () => {
   const previous = globalThis.fetch;
   let basePlanId = "monthly", state = "SUBSCRIPTION_STATE_ACTIVE", accountHash = await obfuscatedAccountId(userId);
-  let apiDown = false, rpcDuplicate = false, tokenAlreadyBoundElsewhere = false;
+  let apiDown = false, unknownPurchaseToken = false, rpcDuplicate = false, tokenAlreadyBoundElsewhere = false;
   const rpcCalls: Record<string, unknown>[] = [];
   const ackCalls: string[] = [];
   globalThis.fetch = async (input, init) => {
@@ -33,6 +33,7 @@ Deno.test("purchase verification covers monthly, annual, acknowledgement, pendin
     }
     if (url.host === "androidpublisher.googleapis.com") {
       if (apiDown) return Response.json({ error: "temporary" }, { status: 503 });
+      if (unknownPurchaseToken) return Response.json({ error: "invalid purchase token" }, { status: 400 });
       return Response.json({ subscriptionState: state,
         startTime: "2099-01-01T00:00:00Z", acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
         externalAccountIdentifiers: { obfuscatedExternalAccountId: accountHash },
@@ -80,7 +81,13 @@ Deno.test("purchase verification covers monthly, annual, acknowledgement, pendin
     response = await handleRequest(request());
     assertEquals(response.status, 503);
 
-    apiDown = false; tokenAlreadyBoundElsewhere = true;
+    apiDown = false; unknownPurchaseToken = true;
+    const beforeUnknownToken = rpcCalls.length;
+    response = await handleRequest(request());
+    assertEquals(response.status, 404);
+    assertEquals(rpcCalls.length, beforeUnknownToken, "an unknown Google token must never create an entitlement");
+
+    unknownPurchaseToken = false; tokenAlreadyBoundElsewhere = true;
     response = await handleRequest(request());
     assertEquals(response.status, 403, "a purchase token already assigned to another Autumn account cannot be reused");
 

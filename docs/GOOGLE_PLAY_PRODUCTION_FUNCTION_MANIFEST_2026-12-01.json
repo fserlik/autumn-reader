@@ -1,0 +1,102 @@
+{
+    "production_project_ref":  "xzgyvydmoejtshfxjybi",
+    "package_name":  "app.autumnreader.reader",
+    "google_play_functions":  [
+                                  "google-play-register-account",
+                                  "google-play-verify-purchase",
+                                  "google-play-notifications",
+                                  "google-play-reconcile"
+                              ],
+    "database_migrations":  "39 already applied; do not replay",
+    "verify_jwt":  false,
+    "admin_key_requirement":  "SUPABASE_SECRET_KEYS.default (no service_role fallback)",
+    "required_play_billing_secret_names":  [
+                                               "PLAY_BILLING_SERVICE_ACCOUNT_EMAIL",
+                                               "PLAY_BILLING_SERVICE_ACCOUNT_PRIVATE_KEY",
+                                               "PLAY_BILLING_ENCRYPTION_KEY",
+                                               "PLAY_BILLING_PUBSUB_AUDIENCE",
+                                               "PLAY_BILLING_PUBSUB_SERVICE_ACCOUNT",
+                                               "PLAY_BILLING_RECONCILE_SECRET"
+                                           ],
+    "reconcile_cron":  "*/15 * * * *",
+    "deployment_authorized":  true,
+    "files":  [
+                  {
+                      "path":  "supabase/functions/google-play-register-account/index.ts",
+                      "sha256":  "f397e8e41434ef5bc1aa6fb3f97f7f4aca4821c84c8a851853e40252afa0bbbb"
+                  },
+                  {
+                      "path":  "supabase/functions/google-play-verify-purchase/handler.ts",
+                      "sha256":  "43ac97c22eff9e7e6a6f1c67b64ccc15e4f1fdc9f98512a0cfd1cea37944df24"
+                  },
+                  {
+                      "path":  "supabase/functions/google-play-verify-purchase/handler_test.ts",
+                      "sha256":  "21f714c6c1618bc70960a39acc3f92a5766ca207e414a568545709ca39ca4ee0"
+                  },
+                  {
+                      "path":  "supabase/functions/google-play-verify-purchase/index.ts",
+                      "sha256":  "ff46645497b10956a94baf1a0e3b602ea8371486378729cdca9edbcc2b9349b3"
+                  },
+                  {
+                      "path":  "supabase/functions/google-play-notifications/handler.ts",
+                      "sha256":  "5e58b6d01019be324e990c246d23276a4487fb2451d8e70363990cf257b2edab"
+                  },
+                  {
+                      "path":  "supabase/functions/google-play-notifications/handler_test.ts",
+                      "sha256":  "98a99ac5d17ab22d6ef9af541d4f5d3b488e6cf2e053e6640f98395e4414aa5e"
+                  },
+                  {
+                      "path":  "supabase/functions/google-play-notifications/index.ts",
+                      "sha256":  "920a6a8c119d241f852288cda0f22f36c9395e4f6b82541b1f8f6b4798a89e6f"
+                  },
+                  {
+                      "path":  "supabase/functions/google-play-reconcile/index.ts",
+                      "sha256":  "b447c15f82fcffb1a0cbce5ac8ff8f6b7285b2e3009e8aff48d218b805a2de5b"
+                  },
+                  {
+                      "path":  "supabase/functions/_shared/billing.ts",
+                      "sha256":  "c8e222712cae264eb026b37c059f83aa9f6b5fd443aa13f77ecd62fa82aa18d6"
+                  },
+                  {
+                      "path":  "supabase/functions/_shared/google-play.ts",
+                      "sha256":  "6040890c753776a7fefa37e66ffeed0b373db24f2d2e1fd3ba41b69a86cab20e"
+                  },
+                  {
+                      "path":  "supabase/functions/_shared/supabase-admin.ts",
+                      "sha256":  "a91f999eeb91405b7ad1d42325bdba5a010a63b938ac897ab587ac047f672fdc"
+                  }
+              ],
+    "prepared_local_dpapi_secrets":  [
+                                         "google-play-production-encryption-key.dpapi",
+                                         "google-play-production-reconcile-secret.dpapi",
+                                         "google-play-production-service-account-private-key.dpapi"
+                                     ],
+    "production_publisher_private_key_located":  true,
+    "production_functions_deployed":  true,
+    "production_cron_configured":  true,
+    "production_play_billing_secrets_set":  true,
+    "pre_deployment_status":  "PRE_DEPLOYMENT_GO",
+    "production_publisher_private_key_protected_by_dpapi":  true,
+    "publisher_source_json_removed":  true,
+    "pre_deployment_ready":  true,
+    "pubsub_push_subscription":  "autumn-play-rtdn-production-push",
+    "pubsub_oidc_service_account":  "autumn-play-push-production@autumn-reader.iam.gserviceaccount.com",
+    "pubsub_expected_audience":  "https://xzgyvydmoejtshfxjybi.supabase.co/functions/v1/google-play-notifications",
+    "deployment_authorized_at_utc":  "2026-12-01T19:23:00Z",
+    "production_vault_reconcile_secret_set":  true,
+    "production_reconcile_cron_post_deploy_http":  200,
+    "production_invalid_token_smoke_code":  "play_purchase_not_found",
+    "production_rtdn_topic_switched":  true,
+    "production_publisher_api_reachable":  true,
+    "deployment_authorization":  "APPROVED",
+    "generated_at_utc":  "2026-12-01T20:06:00Z",
+    "production_invalid_token_smoke_created_grant":  false,
+    "production_oidc_synthetic_test_passed":  true,
+    "production_console_rtdn_test_at_utc":  "2026-12-01T20:02:52Z",
+    "production_verify_function_redeployed_at_utc":  "2026-12-01T20:00:00Z",
+    "production_console_rtdn_test_received":  true,
+    "production_console_rtdn_test_http":  200,
+    "production_status":  "PRODUCTION_GO",
+    "production_invalid_token_smoke_http":  404,
+    "focused_unit_test":  "deno test --allow-env --allow-net=jsr.io:443 supabase/functions/google-play-verify-purchase/handler_test.ts: 1 passed, 0 failed"
+}

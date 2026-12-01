@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
   [switch]$Build,
-  [ValidateRange(1, 2100000000)][int]$VersionCode = 5012
+  [ValidateRange(1, 2100000000)][int]$VersionCode = 5013
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,6 +16,9 @@ $versionName = '0.5.0'
 
 if (!$prodBundle) { throw 'No DPAPI Production Supabase key bundle is available.' }
 if (!(Test-Path -LiteralPath $signingBundlePath -PathType Leaf)) { throw 'Android upload signing DPAPI bundle is unavailable.' }
+foreach ($helper in @('prepare-android-billing.ps1','inspect-android-aab.py')) {
+  if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $helper) -PathType Leaf)) { throw "Required Android Release helper is missing: $helper" }
+}
 if (!(Test-Path -LiteralPath (Join-Path $java17 'bin\java.exe') -PathType Leaf)) { throw 'JDK 17 is unavailable.' }
 if (!(Test-Path -LiteralPath $env:ANDROID_HOME -PathType Container)) { throw 'ANDROID_HOME is unavailable.' }
 $ndkRoot = Join-Path $env:ANDROID_HOME 'ndk'

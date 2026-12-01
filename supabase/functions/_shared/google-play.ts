@@ -129,8 +129,14 @@ export async function fetchSubscription(token: string): Promise<VerifiedPlaySubs
   if (!token || token.length > 4096 || /\s/.test(token)) throw new Error("invalid_purchase_token");
   const response = await googlePublisherRequest(`purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`);
   if (!response.ok) {
-    if (response.status === 404 || response.status === 410) throw new Error("play_purchase_not_found");
-    throw new Error("play_api_unavailable");
+    // Google returns 400 for a syntactically valid request whose purchase token
+    // is unknown/invalid, and 404/410 for tokens that are no longer available.
+    if (response.status === 400 || response.status === 404 || response.status === 410)
+      throw new Error("play_purchase_not_found");
+    // Keep the response body (which can contain Google request metadata) out of
+    // logs, but retain the HTTP status to diagnose Publisher configuration and
+    // distinguish a transient outage from rejected credentials/requests.
+    throw new Error(`play_publisher_http_${response.status}`);
   }
   let payload: unknown;
   try { payload = await response.json(); }
