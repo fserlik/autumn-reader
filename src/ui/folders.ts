@@ -133,7 +133,9 @@ export function mountFolders(
       updateActions(); render();
     },
     update(books, query, visibleBookCount) {
+      const previousBookIds = new Set(knownBooks.map(book => book.id));
       knownBooks = books;
+      if (dialog.open) refreshDialogBooks(previousBookIds);
       const root = currentFolder === null, folder = selected();
       parent.closest<HTMLElement>(".library-view")!.dataset.folderOpen = String(!root);
       const counts = new Map<string, number>();
@@ -307,6 +309,18 @@ export function mountFolders(
       bookResults.append(empty);
     }
   };
+  const refreshDialogBooks = (previousBookIds: Set<string>): void => {
+    const currentFolderId = editing?.id ?? null;
+    const currentOwnerId = auth.state.ownerId;
+    dialogBooks = knownBooks.filter(book => {
+      if (currentOwnerId && book.ownerId !== currentOwnerId) return false;
+      const assignedFolderId = activeFolder(book);
+      if (editing && !previousBookIds.has(book.id) && assignedFolderId === editing.id) draftBooks.add(book.id);
+      return assignedFolderId === null || assignedFolderId === currentFolderId;
+    });
+    renderBookResults();
+    syncPreview();
+  };
   const beginEdit = (folder?: LibraryFolder): void => {
     editing = folder;
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -316,16 +330,9 @@ export function mountFolders(
     bookSearch.value = "";
     draftBooks.clear();
     if (folder) for (const book of knownBooks) if (activeFolder(book) === folder.id) draftBooks.add(book.id);
-    const currentFolderId = folder?.id ?? null;
-    const currentOwnerId = auth.state.ownerId;
-    dialogBooks = knownBooks.filter(book => {
-      if (currentOwnerId && book.ownerId !== currentOwnerId) return false;
-      const assignedFolderId = activeFolder(book);
-      return assignedFolderId === null || assignedFolderId === currentFolderId;
-    });
     folderTitle.textContent = t(folder ? "editFolder" : "newFolder");
     parent.querySelector<HTMLButtonElement>("#folder-create-submit")!.textContent = t(folder ? "saveFolder" : "folderCreateAction");
-    showColors(); renderBookResults(); syncPreview(); dialog.showModal(); dialog.focus({ preventScroll: true });
+    showColors(); refreshDialogBooks(new Set(knownBooks.map(book => book.id))); dialog.showModal(); dialog.focus({ preventScroll: true });
   };
   back.addEventListener("click", () => open(null));
   create.addEventListener("click", () => beginEdit());

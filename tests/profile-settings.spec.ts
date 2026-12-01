@@ -226,7 +226,11 @@ test("settings separate account, page, and interface and support keyboard naviga
   await expect(page.locator("#settings-interface-tab")).toHaveText("Apariencia");
   if (desktop) await expect(page.locator("#settings-interface-panel #app-language")).toHaveCount(0);
   else await expect(page.locator("#settings-interface-panel #app-language")).toBeVisible();
-  await expect(page.locator("#settings-interface-panel .interface-settings-sheet > .settings-group")).toHaveCount(desktop ? 3 : 4);
+  const interfaceGroups = page.locator("#settings-interface-panel .interface-settings-sheet > .settings-group");
+  await expect(interfaceGroups).toHaveCount(desktop ? 4 : 5);
+  const interfaceMotionGroup = interfaceGroups.filter({ has: page.locator("#interface-animations") });
+  await expect(interfaceMotionGroup).toHaveCount(1);
+  await expect(interfaceMotionGroup.locator("#interface-animations-status")).toBeVisible();
   await expect(page.locator(".note-style-choice")).toHaveCount(4);
   await expect(page.locator(".note-style-options")).toContainText("Subrayado ondulado");
   await page.locator('[data-note-style="wavy"]').click();

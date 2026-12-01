@@ -738,6 +738,7 @@ test("folder book checks keep their gutter and alignment as the list scrollbar c
     await cloud.addCloudBook(`scroll-book-${index}`,title,await epubFixture(`scroll-book-${index}`,title));
   }
   await page.goto("/");await login(page);await page.locator("#folder-new").click();
+  await expect.poll(async()=>page.locator(".folder-book-result").count()).toBeGreaterThanOrEqual(19);
   const metrics=()=>page.locator("#folder-book-results").evaluate(element=>{
     const list=element as HTMLElement;
     const checks=[...list.querySelectorAll<HTMLElement>(".folder-book-check")].map(check=>check.getBoundingClientRect());

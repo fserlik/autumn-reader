@@ -284,6 +284,7 @@ test("verification resends are rate-limited in the UI and stop after three attem
 test("recovery resend requests a new recovery email", async ({ page }) => {
   const cloud = await mockCloud(page);
   await page.goto("/");
+  await expect(page.locator("#auth-start-login")).toBeVisible();
   if (await page.locator("#auth-start-login").isVisible()) await page.locator("#auth-start-login").click();
   await page.locator("#auth-recover").click();
   await page.locator('#account-form [name="email"]').fill("a@example.org");

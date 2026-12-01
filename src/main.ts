@@ -522,23 +522,9 @@ function applyInterfaceMotionPreference(): void {
 }
 applyInterfaceMotionPreference();
 reducedMotion.addEventListener("change", applyInterfaceMotionPreference);
-let viewTransitionRevision = 0;
-function animateViewChange(active: HTMLElement | undefined, next: HTMLElement | undefined): void {
-  const revision = ++viewTransitionRevision;
-  const workspace = $<HTMLElement>(".workspace");
-  workspace.querySelectorAll(".view-motion-exit").forEach(element => element.remove());
-  if (!active || !next || document.documentElement.dataset.interfaceMotion !== "on") return;
-  const exit = active.cloneNode(true) as HTMLElement;
-  exit.classList.add("view-motion-exit");
-  exit.removeAttribute("id");
-  exit.setAttribute("aria-hidden", "true");
-  exit.inert = true;
-  active.hidden = true;
-  next.hidden = false;
-  workspace.append(exit);
-  const out = exit.animate([{ opacity: 1, transform: "translateX(0)" }, { opacity: 0, transform: "translateX(-10px)" }], { duration: 120, easing: "cubic-bezier(.23,1,.32,1)" });
-  next.animate([{ opacity: 0, transform: "translateX(12px)" }, { opacity: 1, transform: "translateX(0)" }], { duration: 180, easing: "cubic-bezier(.23,1,.32,1)" });
-  out.onfinish = () => { if (revision === viewTransitionRevision) exit.remove(); };
+function animateViewChange(next: HTMLElement | undefined): void {
+  if (!next || document.documentElement.dataset.interfaceMotion !== "on") return;
+  next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "cubic-bezier(.23,1,.32,1)" });
 }
 const animatePageTurn = (): boolean => pageTurnAnimationEnabled && !reducedMotion.matches;
 let globalPagePreferences = loadPagePreferences();
@@ -733,8 +719,9 @@ function setView(next: View): void {
   const sections = [...document.querySelectorAll<HTMLElement>(".view")];
   const activeSection = sections.find(section => !section.hidden);
   const nextSection = sections.find(section => section.id === `view-${next}`);
-  if (activeSection !== nextSection) animateViewChange(activeSection, nextSection);
+  const viewChanged = activeSection !== nextSection;
   for (const section of sections) section.hidden = section !== nextSection;
+  if (viewChanged) animateViewChange(nextSection);
   $<HTMLButtonElement>("#import-button").hidden = next !== "library";
   if (next === "home") homeCarousel?.update();
   for (const button of document.querySelectorAll<HTMLButtonElement>(".nav-button")) {

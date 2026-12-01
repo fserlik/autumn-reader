@@ -3379,9 +3379,7 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 /* Central interface motion: page-turn animation keeps its own preference. */
 :root { --motion-fast: 140ms; --motion-panel: 200ms; --motion-dialog: 240ms; --motion-layout: 240ms; --motion-ease-out: cubic-bezier(.23,1,.32,1); --motion-ease-in-out: cubic-bezier(.77,0,.175,1); --motion-ease-drawer: cubic-bezier(.32,.72,0,1); }
 :root[data-interface-motion="off"] { --motion-fast: 0ms; --motion-panel: 0ms; --motion-dialog: 0ms; --motion-layout: 0ms; }
-.shell { transition: grid-template-columns var(--motion-panel) var(--motion-ease-in-out); }
 .shell .sidebar { transition: opacity var(--motion-panel) var(--motion-ease-out), transform var(--motion-panel) var(--motion-ease-drawer); }
-.reader-view { transition: grid-template-columns var(--motion-panel) var(--motion-ease-in-out); }
 .reader-sidebar { transition: opacity var(--motion-panel) var(--motion-ease-out), transform var(--motion-panel) var(--motion-ease-drawer); }
 .select-menu-options { transform-origin: top right; transition: opacity var(--motion-fast) var(--motion-ease-out), transform var(--motion-fast) var(--motion-ease-out); }
 .select-menu-details:not([open]) > .select-menu-options { opacity: 0; transform: translateY(-5px) scale(.97); }
@@ -3389,13 +3387,11 @@ html.android-app .dictionary-panel { bottom: calc(10px + max(24px, env(safe-area
 @keyframes menu-enter { from { opacity: 0; transform: translateY(-5px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .settings-section[role="tabpanel"]:not([hidden]) { animation: panel-enter var(--motion-panel) var(--motion-ease-out) both; }
 .reader-options.is-open { animation: panel-enter var(--motion-panel) var(--motion-ease-out) both; }
-@keyframes panel-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-.view-motion-exit { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+@keyframes panel-enter { from { opacity: 0; } to { opacity: 1; } }
 .dialog[open], dialog[open] { animation: dialog-enter var(--motion-dialog) var(--motion-ease-out) both; }
 @keyframes dialog-enter { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   :root { --motion-fast: 0ms; --motion-panel: 0ms; --motion-dialog: 0ms; --motion-layout: 0ms; }
-  .view-motion-exit { display: none; }
 }
 :root[data-interface-motion="off"] .auth-entry *, :root[data-interface-motion="off"] dialog[open] { animation-duration: 0ms !important; transition-duration: 0ms !important; }
 
