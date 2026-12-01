@@ -13,10 +13,14 @@ val tauriProperties = Properties().apply {
     }
 }
 
-val uploadKeystorePath = System.getenv("AUTUMN_UPLOAD_KEYSTORE")
-val uploadStorePassword = System.getenv("AUTUMN_UPLOAD_STORE_PASSWORD")
-val uploadKeyAlias = System.getenv("AUTUMN_UPLOAD_KEY_ALIAS")
-val uploadKeyPassword = System.getenv("AUTUMN_UPLOAD_KEY_PASSWORD")
+val uploadSigningProperties = Properties().apply {
+    val path = System.getenv("AUTUMN_UPLOAD_SIGNING_PROPERTIES")
+    if (path != null) file(path).inputStream().use { load(it) }
+}
+val uploadKeystorePath = uploadSigningProperties.getProperty("keystore")
+val uploadStorePassword = uploadSigningProperties.getProperty("storePassword")
+val uploadKeyAlias = uploadSigningProperties.getProperty("keyAlias")
+val uploadKeyPassword = uploadSigningProperties.getProperty("keyPassword")
 
 android {
     compileSdk = 36

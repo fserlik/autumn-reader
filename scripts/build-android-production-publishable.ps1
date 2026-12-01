@@ -77,7 +77,7 @@ try {
   Set-Content -LiteralPath $propertiesPath -Value $generatedProps -NoNewline
   Push-Location $repo
   try {
-    & npm.cmd run tauri -- android build --target aarch64 --features custom-protocol --aab --ci --config $overlayPath
+    & npm.cmd run tauri -- android build --target aarch64 --aab --ci --config $overlayPath
     if ($LASTEXITCODE -ne 0) { throw 'Android Production AAB build failed.' }
   } finally { Pop-Location }
 
@@ -86,6 +86,7 @@ try {
   if (!$built -or $built.Length -eq 0) { throw 'Android build did not produce an AAB.' }
   $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
   $artifact = Join-Path $repo "local-builds\AutumnReader-$versionName-Android-Production-$VersionCode-$stamp.aab"
+  New-Item -ItemType Directory -Force -Path (Join-Path $repo 'local-builds') | Out-Null
   Copy-Item -LiteralPath $built.FullName -Destination $artifact
   & python (Join-Path $PSScriptRoot 'inspect-android-aab.py') $artifact "--min-version-code=$VersionCode" "--expected-package=$package"
   if ($LASTEXITCODE -ne 0) { throw 'Production AAB inspection failed.' }
