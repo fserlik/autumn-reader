@@ -1,4 +1,4 @@
-﻿# Autumn Reader Ã¢â‚¬â€ progreso local
+# Autumn Reader Ã¢â‚¬â€ progreso local
 
 > Archivo de contexto para prÃƒÂ³ximas sesiones. EstÃƒÂ¡ ignorado por Git a pedido del propietario; no se publica en GitHub. Actualizar versiones, estado de publicaciÃƒÂ³n y pendientes cuando cambien.
 
@@ -1309,3 +1309,45 @@ Origen archivado: `D:\autumn-reader-backups\progress-archive\20261130\paddle-liv
 - Derechos efectivos consultados desde `private.user_entitlements`: plan `free`, almacenamiento cloud `500.000.000` bytes, máximo `2` dispositivos; cero grants Premium activos y válidos. Las cuotas configuradas de Premium se conservan en `10.000.000.000` bytes e ilimitados.
 - Se mantiene documentada la limitación histórica: no hubo captura del estado Free anterior a la compra. La comprobación actual sí confirma el retorno a Free tras la expiración; no reconstruye ni cambia lo que se sabía antes de comprar.
 - Resultado de cierre: **GOOGLE_PLAY_BILLING_COMPLETE** para el ciclo de compra, renovación, RTDN, acknowledgment, sincronización multiplataforma y vencimiento. No repetí compras, no cambié grants, no apliqué migraciones, no modifiqué Paddle ni publiqué. No hice push ni merge.
+
+## Diagnóstico de consolidación develop — 2026-12-01
+
+- Etapa 1 completada. Rama activa `develop` en `c583025`; antes de anotar este diagnóstico el árbol estaba limpio. Ahora la única modificación local es este registro en `progreso.md`. `develop` está 23 commits por delante de `origin/develop` (`ad88790`), sin commits remotos que integrar. `main` no se modificó.
+- No hay `AGENTS.md` global en `D:\` ni en el perfil de usuario; aplica el `AGENTS.md` raíz del repositorio. No hay instrucciones anidadas versionadas.
+- Ya están integrados en `develop`: rediseño de autenticación, organización/carpetas y movimiento de interfaz; Google Play Billing; Paddle Live en desktop; contrato unificado de proveedores; migración de claves Supabase; retiro del flujo Lemon Squeezy, además de las mejoras recientes del lector/build Android. Los commits de `feature/paddle-live`, `feature/shared-billing-contract`, `security/supabase-api-key-migration` y `cleanup/retire-legacy-billing` no justifican reimportar su código: sus cambios corresponden a la implementación ya incorporada (cherry-equivalent en los commits de funcionalidad).
+- `feature/auth-redesign` es ancestro de `develop`. `origin/develop` también es ancestro.
+- Único commit no equivalente detectado en una rama activa: `45eed42` (`codex/paddle-live-cutover`), documentación de procedimiento Windows portable. El worktree `D:\autumn-reader-paddle-live` contiene además cinco archivos no rastreados de inventario/recuperación Production; quedan preservados y pendientes de clasificación, sin ejecutar ni aplicar.
+- Estado preservado: dos stashes, incluyendo `preserve-autumn-reader-local-work-before-consolidation-20261130`; worktrees de autenticación y recuperación mantienen sus estados actuales. No se borró ni alteró ninguno. Hay archivos locales sin seguimiento en los worktrees Paddle; también se conservan.
+- Plan sujeto a aprobación antes de integrar: (1) incorporar selectivamente el commit `45eed42` si el procedimiento Windows forma parte del objetivo; (2) revisar contra `develop` el contenido pendiente y local no rastreado para importar solo evidencia/documentación necesaria, sin traer auditorías ni repetir pruebas comerciales; (3) conservar stashes, worktrees y ramas; (4) después consolidar, validar compatibilidad del código y ejecutar las suites pertinentes en Windows/Android, idiomas y temas; (5) preparar comandos de desarrollo y actualizar este archivo al cerrar cada fase.
+- No se ejecutaron merges, cherry-picks, pruebas ni cambios de código. A la espera de aprobación del plan de integración.
+- Preparación de validación observada durante el diagnóstico: Node/npm, Rust/Cargo, Java 17 y Android SDK disponibles; hay dos AVD Android 14 configurados, aunque `adb devices -l` no reportó dispositivos activos. `deno` no está instalado globalmente, pero los scripts lo invocan con `npx --yes`. Comandos actuales: `npm run dev` para Vite, `npm run tauri -- dev` para Tauri Windows y `npm run android:local` para empaquetar APK debug local (no distribución). No ejecuté ninguno todavía.
+## Consolidación develop — 2026-12-01
+
+- Etapa 2 completada sin merge ni cherry-pick: las implementaciones funcionales terminadas ya están en `develop`; los commits equivalentes de Billing, contrato compartido, auth y seguridad no requieren reimportación. La guía comercial portable de Windows `45eed42` no es una funcionalidad de Autumn Reader y queda preservada en su rama.
+- No cambié código de aplicación ni backend, no toqué `main`, ramas, worktrees o stashes, y no hice push. Los cambios locales preexistentes siguen preservados. Continúo a validación del checkout consolidado.
+## Validación de consolidación (fase 3) — 2026-12-02
+
+- Validación de Windows: `npm run tauri -- dev` arrancó Autumn Reader nativamente en Windows. El linker emite el warning conocido `LNK4217` sobre `__FUnloadDelayLoadedDLL2`; no impidió compilar ni abrir la aplicación.
+- Vitest: 31 archivos, 173 pruebas aprobadas. Backend Deno: 64 aprobadas; `npm run check:backend` pasó.
+- Regresión focal de idiomas, autenticación, preferencias y temas: 24 aprobadas y 4 omitidas por plataforma en `auth-redesign`, `profile-settings` y `reader-themes` (proyectos desktop y android). Incluye ajuste de interfaz para EN/ES/IT/FR y temas claro/oscuro. Regresión TTS desktop: 1 aprobada. La suite de regresión amplia anterior registró 140 aprobadas, 28 omitidas por plataforma y 0 fallidas.
+- `npm run build` pasó. El warning de Vite sobre chunks mayores a 500 kB y las advertencias deprecadas de Gradle siguen pendientes; no bloquean desarrollo.
+- Android 14: se compiló e instaló únicamente el APK local debug, sin limpiar datos del AVD. La pantalla de inicio y Biblioteca cargan. Se abrió TTS y se descubrieron/renderizaron las voces del sistema con el hilo UI disponible; `dumpsys activity lastanr` indicó que no había ANR desde el arranque.
+- Corrección de regresión Android: se quitó la enumeración TTS del inicio y se trasladó la consulta de voces a un ejecutor de fondo, manteniendo orden de voz predeterminada y voces locales. Los dos archivos Kotlin versionados (fuente y plantilla Android generada) quedaron sincronizados. No se cambió la interfaz.
+- Las funciones Billing y el backend desplegado no se alteraron. Las pruebas de backend son locales; no se hicieron pruebas comerciales ni llamadas de escritura a servicios Production/Staging.
+## Entorno de desarrollo y cierre (fase 4) — 2026-12-02
+
+- PC Windows: con Node/npm, Rust/Cargo y WebView2 disponibles, ejecutar `npm run tauri -- dev`. Se verificó que compila y abre Autumn Reader de forma nativa. Para sólo navegador se puede usar `npm run dev`.
+- Android: se verificó `npm run tauri -- android dev` en el AVD `AutumnReader_Android14` con la app iniciando desde Vite. En PowerShell, preparar Java 17 y el SDK/NDK local antes de ejecutar:
+  ```powershell
+  $env:JAVA_HOME = Join-Path $env:ProgramFiles 'Java\jdk-17'
+  $env:PATH = "$(Join-Path $env:JAVA_HOME 'bin');$env:PATH"
+  $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+  $env:NDK_HOME = Join-Path $env:ANDROID_HOME 'ndk\27.2.12479018'
+  # Si el AVD no está abierto, iniciarlo en otra terminal:
+  & (Join-Path $env:ANDROID_HOME 'emulator\emulator.exe') -avd AutumnReader_Android14
+  # Con el emulador ya iniciado:
+  npm run tauri -- android dev
+  ```
+- Para permitir que el emulador llegue a Vite, `vite.config.ts` escucha `0.0.0.0` sólo cuando Tauri define `TAURI_DEV_HOST`; el modo local PC conserva `127.0.0.1`. La primera ejecución sin esta configuración quedó esperando la IP de red; la segunda arrancó Vite en red, compiló e instaló la app y abrió Biblioteca correctamente.
+- No se generaron paquetes de distribución, no se publicó ni se hizo push. No se modificó `main`, servicios de backend ni proveedores comerciales. Se preservaron ramas, worktrees y stashes. Sincronización funcional: las características terminadas ya estaban presentes en `develop`, así que no hubo merges ni cherry-picks.
+- Pendientes no bloqueantes observados: warning de tamaño de chunks de Vite, deprecaciones Gradle rumbo a Gradle 9 y warning de linker Windows `LNK4217`. No se detectaron regresiones en las validaciones ejecutadas.

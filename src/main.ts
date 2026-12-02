@@ -4183,7 +4183,6 @@ if (!usesNativeSystemTts() && window.speechSynthesis) window.speechSynthesis.add
   ttsVoices = localDeviceVoices(window.speechSynthesis); renderTtsCatalog(true);
 });
 renderTtsCatalog(true);
-void refreshTtsVoices(false).finally(() => logTtsDiagnostic("engine_selected", ttsPreferences.engine));
 $<HTMLElement>(".reader-toolbar").addEventListener("pointerdown", resetReaderChrome);
 $<HTMLElement>(".reader-bottom").addEventListener("pointerdown", resetReaderChrome);
 $<HTMLSelectElement>("#pdf-reading-mode").addEventListener("change", () => {

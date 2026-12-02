@@ -56,6 +56,7 @@ class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), Tex
   // Historical directory: renaming it would hide existing books from their owners.
   private val library by lazy { NativeLibrary(File(activity.filesDir, "drive-library")) }
   private val libraryExecutor = Executors.newSingleThreadExecutor()
+  private val ttsVoiceExecutor = Executors.newSingleThreadExecutor()
   private val ttsLock = Any()
   private var tts: TextToSpeech? = null
   private var ttsReady = false
@@ -115,6 +116,7 @@ class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), Tex
     tts?.stop()
     tts?.shutdown()
     tts = null
+    ttsVoiceExecutor.shutdownNow()
     super.onDestroy(activity)
   }
 
@@ -231,24 +233,32 @@ class LocalLibraryPlugin(private val activity: Activity) : Plugin(activity), Tex
 
   @Command
   fun nativeTtsVoices(invoke: Invoke) = withTts(invoke) { engine ->
-    val all = engine.voices?.toList().orEmpty()
-    val local = all.filterNot { it.isNetworkConnectionRequired }
-    val available = local.sortedWith(
-      compareByDescending<Voice> { it.name == engine.voice?.name }
-        .thenBy { languageTag(it) }
-        .thenBy { it.name }
-    )
-    val voices = JSONArray()
-    available.forEach { voice ->
-      voices.put(JSONObject().apply {
-        put("voiceURI", voice.name)
-        put("name", voice.name)
-        put("lang", languageTag(voice))
-        put("localService", !voice.isNetworkConnectionRequired)
-        put("default", voice.name == engine.voice?.name)
-      })
+    ttsVoiceExecutor.execute {
+      try {
+        val currentVoiceName = engine.voice?.name
+        val available = engine.voices?.toList().orEmpty()
+          .filterNot { it.isNetworkConnectionRequired }
+          .sortedWith(
+            compareByDescending<Voice> { it.name == currentVoiceName }
+              .thenBy { languageTag(it) }
+              .thenBy { it.name }
+          )
+        val voices = JSONArray()
+        available.forEach { voice ->
+          voices.put(JSONObject().apply {
+            put("voiceURI", voice.name)
+            put("name", voice.name)
+            put("lang", languageTag(voice))
+            put("localService", true)
+            put("default", voice.name == currentVoiceName)
+          })
+        }
+        invoke.resolve(JSObject().apply { put("voices", voices) })
+      } catch (error: Exception) {
+        Log.e(ttsLogTag, "stage=voice_discovery result=failed", error)
+        invoke.reject("TTS_VOICE_DISCOVERY_FAILED")
+      }
     }
-    invoke.resolve(JSObject().apply { put("voices", voices) })
   }
 
   @Command

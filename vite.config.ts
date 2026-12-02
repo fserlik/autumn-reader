@@ -24,7 +24,7 @@ clearScreen: false,
   server: {
     port: Number(process.env.AUTUMN_TEST_PORT || 1420),
     strictPort: true,
-    host: "127.0.0.1",
+    host: process.env.TAURI_DEV_HOST ? "0.0.0.0" : "127.0.0.1",
     watch: {
       ignored: ["**/src-tauri/target/**", "**/src-tauri/gen/android/**/build/**", "**/local-builds/**", "**/.gradle/**", "**/.kotlin/**", "**/test-results/**", "**/playwright-report/**"],
     },
